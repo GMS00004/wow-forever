@@ -1,4 +1,4 @@
-# CompraForever 0.4.0
+# CompraForever 0.5.0
 
 Desde a 0.3.0 há duas modalidades: Profit (lucro, o texto abaixo) e a de rota, para subir uma profissão (seção no fim).
 O botão `CompraForeverModo`, no alto do painel, troca entre as duas.
@@ -7,6 +7,25 @@ Na modalidade Profit, o fluxo é este: na AH, clicar Scan e seguir o botão gran
 o espaço de bolsa que você tem agora, para craftar receitas de Leatherworking que você conhece e vender no vendedor
 com lucro. Desde a 0.2.0, o mesmo botão também compra quando um item vigiado cai no teto (WATCH) e posta no leilão
 (SELL). Substitui o PregaoForever, que saiu do jogo em 2026-11-17 (o código continua no git).
+
+## Escolher o item na lista (Items), desde a 0.5.0
+
+Para caçar ou vigiar um item sem decorar comando. Com a AH aberta:
+
+1. Clique `Items`, no alto do painel (ao lado do botão de modo). A lista cobre o painel: no topo, o item da caça, os
+   vigiados e os últimos que você escolheu; depois, os materiais das receitas, com o menor preço já visto à direita.
+2. Para achar outro item, digite parte do nome na busca (`thick` acha Thick Leather) ou dê shift-clique no item na
+   bolsa. A roda do mouse desce a lista.
+3. Clique no item. O preço já vem preenchido (o alvo da caça, o teto da vigia ou o menor preço visto); troque o ouro,
+   a prata e o cobre pelo máximo que você paga por unidade.
+4. Clique `Hunt` (ou aperte Enter numa das caixas de preço). A lista fecha e a caça começa: o botão de ação (e a tecla
+   do `/compra key`) faz o resto, como antes. `Spend up to` é a trava de gasto da caça, em ouro (padrão 5g; o último
+   valor fica lembrado).
+5. Para parar, clique `Stop hunt`, que aparece no painel enquanto a caça está ligada.
+
+`Watch` põe o item na vigia com esse preço como teto (compra 20) e deixa a lista aberta; `Unwatch` tira. Nenhum botão
+da lista compra ou busca sozinho: comprar continua sendo o botão de ação. Os comandos `/compra hunt`, `/compra watch` e
+os outros continuam valendo.
 
 ## Uso
 

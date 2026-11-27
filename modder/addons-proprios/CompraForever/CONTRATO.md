@@ -1,4 +1,4 @@
-# CompraForever: contrato (v0.4, 2026-11-26)
+# CompraForever: contrato (v0.5, 2026-11-27)
 
 Addon de um fluxo só: na AH, o dono clica Scan e um painel colado na AH mostra, com o dinheiro e o espaço de bolsa de
 agora, quanto comprar de cada material para craftar receitas conhecidas de Leatherworking e vender o produto no
@@ -208,7 +208,8 @@ empate no lucro resolve pela menor magia.
   abre (`AUCTION_HOUSE_SHOW`); em `MerchantFrame` com o vendedor aberto; no frame da janela de profissão quando ela
   abre (`ProfessionsFrame`, do `Blizzard_Professions` carregado sob demanda; existe no Forever, pasta Camelot); escondido nos `*_CLOSED`.
 - De cima para baixo: dinheiro agora e bolsas livres; hora e tipo do scan; botões `CompraForeverScan` ("Scan") e
-  `CompraForeverFull` ("Full scan", com a recarga em mm:ss); barra de progresso; linhas do plano (crafts:
+  `CompraForeverFull` ("Full scan", com a recarga em mm:ss), desde a v0.3 o `CompraForeverModo` e desde a v0.5 o
+  `CompraForeverItens` (seção 14), com x = 8, 72, 172 e 246 e larguras 60, 96, 70 e 46; barra de progresso; linhas do plano (crafts:
   "15x Raptor Hide Harness +1g 27s"; compras: "90 Raptor Hide <= 2s 55c 2g 31s", com marca de feito); totais
   ("Spend 4g 10s, profit +1g 80s"); o botão grande `CompraForeverAcao` com o texto de `ns.proximaAcao()`.
 - Seção WATCH (v0.2): cabeçalho `WATCH hh:mm` (hora da última busca que gravou) ou `WATCH (waiting)`; uma linha por
@@ -746,3 +747,48 @@ tempo; o `Planejador.lua` não mudou). Nada da caça rodou no jogo ainda.
   até a resposta. Fila do cliente a 0,5 s com a compra pendente: ocupada nas 10; a 1 s, nenhuma amostra (a resposta veio
   antes). Conclusão: a fila fica presa até o servidor responder, e ele responde em menos de 1 s; o botão solto 1 s
   depois do confirmar não traria ganho. Cada tentativa custa uns 1,5 s de ida e volta (cotar e confirmar), mais a busca.
+
+## 14. Escolha de item (0.5.0, 2026-11-27)
+
+Pedido do dono, com o jogo aberto: "tem uma lista de itens, aí eu seleciono o item e eu coloco o preço que eu quero
+comprar ele", porque decorar `/compra hunt <item> <preço> [trava]` para cada item novo "não vai dar certo". Sem arquivo
+novo no TOC (o `/reload` basta): tudo em `Painel.lua`.
+
+- Botão `CompraForeverItens` ("Items") na fileira de cima abre e fecha o quadro `CompraForeverEscolha`, filho do
+  painel, em y = -76 (logo abaixo da barra de progresso), 366 de altura e fundo opaco. Com ele aberto, as linhas do
+  painel somem e a mensagem desce para baixo dele; o botão de ação e o da isca ficam onde estão.
+- Lista: 12 linhas (`CompraForeverItem1` a `12`), cada uma com ícone (`C_Item.GetItemIconByID`), nome, marca `hunt` ou
+  `watch` e o menor preço visto, na ordem caça (`ns.caca.escada`), vigia (`ns.vigia.escadas`), scan (`ns.scan.escadas`),
+  histórico da vigia (`ns.vigiaUltimo`) e livro do Full (`CompraForeverDB.full`). Roda do mouse (`OnMouseWheel` na lista e
+  nas linhas) anda 3 linhas.
+- Ordem sem busca: o item colado por shift-clique, o da caça, os vigiados, os recentes e depois os materiais das
+  receitas (reagentes de `receitas` e de `rotas.profs[*].receitas`, menos os itens com `vendedor` em `itens`), por nome.
+- Busca (`CompraForeverBusca`, `InputBoxTemplate`): sem diferença de maiúsculas; primeiro o topo que casa, depois os
+  nomes que começam pelo texto, depois os que o contêm. O índice é refeito a cada abertura e junta os itens de `itens`,
+  de `rotas.itens` e do último Full cujo nome o cliente já conhece (`C_Item.GetItemNameByID`). Número puro é id de item.
+  Sem nada achado e com 3 letras ou mais, tenta `C_Item.GetItemInfo(<texto>)` (nome inteiro de item no cache).
+- Shift-clique: `hooksecurefunc(ChatFrameUtil, "InsertLink", ...)`, posto na primeira abertura. Com a escolha aberta,
+  um link de item vira o primeiro da lista e fica escolhido. `HandleModifiedItemClick` chama `ChatFrameUtil.InsertLink`
+  (espelho `Ketho/wow-ui-source-forever`, `Blizzard_ItemButton/Mainline/ItemButtonTemplate.lua`, e a função existe na
+  lista do Forever, `FrameXML.lua`, lidos em 2026-11-27); não rodou no jogo.
+- Clique num item preenche o preço: o alvo da caça, o teto da vigia ou o menor preço visto. Caixas numéricas
+  `CompraForeverOuro`, `CompraForeverPrata` e `CompraForeverCobre` (preço por unidade) e `CompraForeverTrava` (trava da
+  caça, em ouro inteiro; padrão `CompraForeverDB.escolhaTrava`, senão `ns.CACA_TRAVA_PADRAO`). Tab passa de caixa;
+  Enter numa delas é o mesmo que Hunt; Esc tira o foco. Nenhuma caixa pega o foco sozinha (`SetAutoFocus(false)`).
+- `CompraForeverEscolhaCacar` ("Hunt"): recusa sem item, sem preço (menos de 1c) ou com compra em andamento
+  (`ns.compraOcupada()`); senão chama `ns.cacaLigar(id, nome, preço, trava)`, grava a trava em
+  `CompraForeverDB.escolhaTrava`, põe o item em `CompraForeverDB.recentes` (até 12, o mais novo primeiro), imprime a
+  mesma linha do `/compra hunt` e fecha a escolha.
+- `CompraForeverEscolhaVigiar` ("Watch"): `ns.vigiaPor(id, nome, preço)` (quantidade atual ou 20), recentes e a
+  mensagem na própria escolha, que fica aberta. `CompraForeverEscolhaTirar` ("Unwatch"), só com item vigiado:
+  `ns.vigiaTirar(id)`.
+- `CompraForeverParar` ("Stop hunt"), no painel e não na escolha: só com a caça ligada, à direita, acima do botão da
+  isca ou do de ação; desabilitado com compra em andamento; `ns.cacaDesligar()` e o resumo no chat. O painel cresce 24.
+- Nenhum botão da escolha chama função de leilão nem busca: a compra continua sendo do botão de ação (I1 e I9 sem
+  mudança). Fechar o painel (`OnHide`) fecha a escolha e tira o foco das caixas.
+- Bancada: `compra-23` (abre, roda, busca com item de vendedor, clique, recusa sem preço, Hunt com 5s 20c e trava 10g,
+  reabre com a caça escolhida, Watch e Unwatch, shift-clique de item fora dos dados, Stop hunt, AH fechada e reload).
+  `rota-01` passou a conferir a fileira nova. Duas mutações conferidas (trava em décimos e materiais de vendedor na
+  lista): as duas quebram o `compra-23`. Rodada de 2026-11-27 (jogo aberto): `compra` 24 e `rota` 29, 0 erros;
+  `checar-lua` ok; `checar-combate` só com o R9 já conhecido. Nada da escolha rodou no jogo ainda: aparência das
+  caixas (`InputBoxTemplate`), roda do mouse sobre as linhas e o shift-clique só se confirmam no cliente.

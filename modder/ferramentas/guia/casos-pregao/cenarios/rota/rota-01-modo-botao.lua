@@ -45,9 +45,11 @@ return {
         local pt, rel, relPt, x, y = w:GetPoint(1)
         return { pt, rel == CompraForeverPainel, relPt, x, y, w:GetWidth() }
       end
-      b.igual(geo(CompraForeverScan), { "TOPLEFT", true, "TOPLEFT", 8, -40, 90 }, "Scan x=8 largura 90")
-      b.igual(geo(CompraForeverFull), { "TOPLEFT", true, "TOPLEFT", 102, -40, 96 }, "Full x=102 largura 96")
-      b.igual(geo(CompraForeverModo), { "TOPLEFT", true, "TOPLEFT", 202, -40, 90 }, "Modo x=202 largura 90")
+      -- desde a 0.5.0 (secao 14) a fileira tem tambem o Items: Scan e Modo encolheram para caber
+      b.igual(geo(CompraForeverScan), { "TOPLEFT", true, "TOPLEFT", 8, -40, 60 }, "Scan x=8 largura 60")
+      b.igual(geo(CompraForeverFull), { "TOPLEFT", true, "TOPLEFT", 72, -40, 96 }, "Full x=72 largura 96")
+      b.igual(geo(CompraForeverModo), { "TOPLEFT", true, "TOPLEFT", 172, -40, 70 }, "Modo x=172 largura 70")
+      b.igual(geo(CompraForeverItens), { "TOPLEFT", true, "TOPLEFT", 246, -40, 46 }, "Items x=246 largura 46")
       b.igual(CompraForeverModo:GetText(), "Profit", "rotulo do lucro")
       b.verdadeiro(CompraForeverModo:IsEnabled(), "Modo habilitado")
       b.igual(b.ns.modo(), { tipo = "lucro" }, "modo de lucro")

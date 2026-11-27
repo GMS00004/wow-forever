@@ -40,10 +40,11 @@ local function botao(nome, rotulo, x, larg, altura, y)
   return b
 end
 
-local btScan = botao("CompraForeverScan", "Scan", 8, 90, 22)
-local btFull = botao("CompraForeverFull", "Full scan", 102, 96, 22)
-local btModo = botao("CompraForeverModo", "Profit", 202, 90, 22)
+local btScan = botao("CompraForeverScan", "Scan", 8, 60, 22)
+local btFull = botao("CompraForeverFull", "Full scan", 72, 96, 22)
+local btModo = botao("CompraForeverModo", "Profit", 172, 70, 22)
 btModo:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+local btItens = botao("CompraForeverItens", "Items", 246, 46, 22)   -- abre a escolha de item (secao 14)
 
 local barraFundo = f:CreateTexture(nil, "BACKGROUND")
 barraFundo:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -68)
@@ -389,6 +390,515 @@ local function montarLinhas()
 end
 ns.montarLinhas = montarLinhas   -- usado pela bancada (cenario compra-11)
 
+-- Escolha de item (secao 14) ---------------------------------------------------------------------------------
+-- Pedido do dono em 27/11/2026: escolher o item numa lista e digitar o preco, sem decorar comando. A escolha cobre o
+-- painel abaixo da barra de progresso. Hunt liga a caca (ns.cacaLigar, o mesmo do /compra hunt), Watch poe na vigia
+-- (ns.vigiaPor), Unwatch tira. Nenhum desses botoes compra nem busca: a compra continua no botao de acao.
+
+local ESC_Y = 76               -- topo da escolha (abaixo da barra de progresso)
+local ESC_LINHAS = 12
+local ESC_ALT_LINHA = 16
+local ESC_ALT = 366
+local MAX_RECENTES = 12
+local VERDE, AZUL, CINZA = "|cff33ff33", "|cff66ccff", "|cff999999"
+
+local escolha = { sel = nil, nome = nil, topo = 0, lista = {}, filtro = "", extra = nil, msg = nil, indice = {} }
+ns.escolha = escolha   -- usado pela bancada (cenario compra-23)
+
+local esc = CreateFrame("Frame", "CompraForeverEscolha", f, "BackdropTemplate")
+esc:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -ESC_Y)
+esc:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -ESC_Y)
+esc:SetHeight(ESC_ALT)
+esc:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+esc:SetBackdropColor(0, 0, 0, 1)
+esc:Hide()
+
+local function textoEsc(x, y, larg, fonte, valor)
+  local t = esc:CreateFontString(nil, "OVERLAY", fonte or "GameFontHighlightSmall")
+  t:SetPoint("TOPLEFT", esc, "TOPLEFT", x, -y)
+  if larg then t:SetWidth(larg) end
+  t:SetJustifyH("LEFT")
+  t:SetWordWrap(false)
+  if valor then t:SetText(valor) end
+  return t
+end
+
+local function caixa(nome, x, y, larg, letras, numero)
+  local c = CreateFrame("EditBox", nome, esc, "InputBoxTemplate")
+  c:SetSize(larg, 20)
+  c:SetPoint("TOPLEFT", esc, "TOPLEFT", x, -y)
+  c:SetAutoFocus(false)
+  c:SetMaxLetters(letras)
+  if numero then c:SetNumeric(true) end
+  c:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  return c
+end
+
+local function botaoEsc(nome, rotulo, x, y, larg, altura)
+  local b = CreateFrame("Button", nome, esc, "UIPanelButtonTemplate")
+  b:SetSize(larg, altura)
+  b:SetPoint("TOPLEFT", esc, "TOPLEFT", x, -y)
+  b:SetText(rotulo)
+  return b
+end
+
+local busca = caixa("CompraForeverBusca", 14, 6, 196, 40, false)
+local dicaBusca = busca:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+dicaBusca:SetPoint("LEFT", busca, "LEFT", 2, 0)
+dicaBusca:SetText("Search, or shift-click an item")
+local btFechar = botaoEsc("CompraForeverEscolhaFechar", "Close", 220, 5, 72, 22)
+
+local lista = CreateFrame("Frame", "CompraForeverLista", esc)
+lista:SetPoint("TOPLEFT", esc, "TOPLEFT", 8, -32)
+lista:SetSize(LARG - 16, ESC_LINHAS * ESC_ALT_LINHA)
+lista:EnableMouseWheel(true)
+
+local fila = {}
+for i = 1, ESC_LINHAS do
+  local r = CreateFrame("Button", "CompraForeverItem" .. i, lista)
+  r:SetSize(LARG - 16, ESC_ALT_LINHA)
+  r:SetPoint("TOPLEFT", lista, "TOPLEFT", 0, -(i - 1) * ESC_ALT_LINHA)
+  r.marca = r:CreateTexture(nil, "BACKGROUND")
+  r.marca:SetAllPoints(r)
+  r.marca:SetColorTexture(0.2, 0.45, 0.9, 0.45)
+  r.marca:Hide()
+  local luz = r:CreateTexture(nil, "HIGHLIGHT")
+  luz:SetAllPoints(r)
+  luz:SetColorTexture(1, 1, 1, 0.12)
+  r.icone = r:CreateTexture(nil, "ARTWORK")
+  r.icone:SetSize(14, 14)
+  r.icone:SetPoint("LEFT", r, "LEFT", 1, 0)
+  r.nome = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  r.nome:SetPoint("LEFT", r, "LEFT", 19, 0)
+  r.nome:SetWidth(180)
+  r.nome:SetJustifyH("LEFT")
+  r.nome:SetWordWrap(false)
+  r.preco = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  r.preco:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+  r.preco:SetWidth(84)
+  r.preco:SetJustifyH("RIGHT")
+  r.preco:SetWordWrap(false)
+  r:EnableMouseWheel(true)
+  fila[i] = r
+end
+
+local yLista = 32 + ESC_LINHAS * ESC_ALT_LINHA
+local fsPagina = textoEsc(8, yLista + 2, LARG - 16, "GameFontDisableSmall")
+local fsSel = textoEsc(8, yLista + 20, LARG - 16, "GameFontNormal")
+textoEsc(8, yLista + 48, 74, nil, "Max price")
+local cxOuro = caixa("CompraForeverOuro", 86, yLista + 44, 44, 5, true)
+textoEsc(133, yLista + 48, 12, nil, "|cffffd700g|r")
+local cxPrata = caixa("CompraForeverPrata", 152, yLista + 44, 26, 2, true)
+textoEsc(181, yLista + 48, 12, nil, "|cffc7c7cfs|r")
+local cxCobre = caixa("CompraForeverCobre", 200, yLista + 44, 26, 2, true)
+textoEsc(229, yLista + 48, 12, nil, "|cffeda55fc|r")
+textoEsc(244, yLista + 48, 48, "GameFontDisableSmall", "each")
+textoEsc(8, yLista + 74, 74, nil, "Spend up to")
+local cxTrava = caixa("CompraForeverTrava", 86, yLista + 70, 44, 5, true)
+textoEsc(133, yLista + 74, 12, nil, "|cffffd700g|r")
+textoEsc(152, yLista + 74, 140, "GameFontDisableSmall", "hunt only")
+local btCacar = botaoEsc("CompraForeverEscolhaCacar", "Hunt", 8, yLista + 98, 100, 24)
+local btVigiar = botaoEsc("CompraForeverEscolhaVigiar", "Watch", 112, yLista + 98, 90, 24)
+local btTirar = botaoEsc("CompraForeverEscolhaTirar", "Unwatch", 206, yLista + 98, 86, 24)
+local fsMsgEsc = textoEsc(8, yLista + 128, LARG - 16)
+
+-- botao de parar a caca (fica no painel, nao na escolha): aparece so com a caca ligada
+local btParar = CreateFrame("Button", "CompraForeverParar", f, "UIPanelButtonTemplate")
+btParar:SetSize(110, 20)
+btParar:SetText("Stop hunt")
+btParar:Hide()
+
+local function dadosItem(id)
+  local d = rawget(_G, "CompraForeverDados")
+  local it = d and d.itens and d.itens[id]
+  if it then return it end
+  return d and d.rotas and d.rotas.itens and d.rotas.itens[id] or nil
+end
+
+-- nome conhecido do item, ou nil (sem inventar nome)
+local function nomeEscolha(id)
+  local it = dadosItem(id)
+  if it and it.nome then return it.nome end
+  local w = ns.vigiaDB and ns.vigiaDB()
+  if w and w.itens[id] and w.itens[id].nome then return w.itens[id].nome end
+  local cc = ns.cacaDB and ns.cacaDB()
+  if cc and cc.id == id and cc.nome then return cc.nome end
+  local n = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+  if type(n) == "string" and n ~= "" then return n end
+  return nil
+end
+
+local function precoFull(id)
+  local db = rawget(_G, "CompraForeverDB")
+  local full = type(db) == "table" and type(db.full) == "table" and db.full.itens
+  local t = type(full) == "table" and full[id]
+  if type(t) ~= "string" then return nil end
+  return tonumber(string.match(t, "^%d+;%d+;(%d+):"))
+end
+
+-- menor preco visto do item (cobre), do mais novo para o mais velho: caca, vigia, scan, historico, full
+local function precoVisto(id)
+  local cc = ns.cacaDB and ns.cacaDB()
+  local ce = ns.caca and ns.caca.escada
+  if cc and cc.id == id and ce and ce[1] then return ce[1].preco end
+  local ve = ns.vigia and ns.vigia.escadas and ns.vigia.escadas[id]
+  if ve and ve[1] then return ve[1].preco end
+  local se = ns.scan and ns.scan.escadas and ns.scan.escadas[id]
+  if se and se[1] then return se[1].preco end
+  local h = ns.vigiaUltimo and ns.vigiaUltimo(id)
+  if h then return h end
+  return precoFull(id)
+end
+
+local function reagentesDe(receitas, conj)
+  for _, r in pairs(type(receitas) == "table" and receitas or {}) do
+    for _, rg in ipairs(type(r) == "table" and type(r.reagentes) == "table" and r.reagentes or {}) do
+      if type(rg) == "table" and type(rg[1]) == "number" then conj[rg[1]] = true end
+    end
+  end
+end
+
+-- Indice da busca, refeito a cada abertura: os materiais das receitas (menos os de vendedor) formam a lista sem
+-- busca; a busca acha tambem os outros itens dos dados e os do ultimo Full scan cujo nome o cliente ja conhece.
+local function montarIndice()
+  local d = rawget(_G, "CompraForeverDados") or {}
+  local base, todos = {}, {}
+  reagentesDe(d.receitas, base)
+  local profs = d.rotas and d.rotas.profs
+  for _, p in pairs(type(profs) == "table" and profs or {}) do
+    if type(p) == "table" then reagentesDe(p.receitas, base) end
+  end
+  for id in pairs(base) do
+    local it = d.itens and d.itens[id]
+    if it and it.vendedor then base[id] = nil end
+  end
+  for id in pairs(type(d.itens) == "table" and d.itens or {}) do todos[id] = true end
+  local ri = d.rotas and d.rotas.itens
+  for id in pairs(type(ri) == "table" and ri or {}) do todos[id] = true end
+  local db = rawget(_G, "CompraForeverDB")
+  local full = type(db) == "table" and type(db.full) == "table" and db.full.itens
+  for id in pairs(type(full) == "table" and full or {}) do
+    if type(id) == "number" then todos[id] = true end
+  end
+  local ix = {}
+  for id in pairs(todos) do
+    local n = nomeEscolha(id)
+    if n then ix[#ix + 1] = { id = id, nome = n, baixo = string.lower(n), base = base[id] == true } end
+  end
+  table.sort(ix, function(a, b)
+    if a.nome ~= b.nome then return a.nome < b.nome end
+    return a.id < b.id
+  end)
+  escolha.indice = ix
+end
+
+-- no topo da lista: o item colado por shift-clique, o da caca, os vigiados e os ultimos escolhidos
+local function doTopo()
+  local L = {}
+  local function poe(id, nome) L[#L + 1] = { id = id, nome = nome or nomeEscolha(id) or ("item " .. id) } end
+  if escolha.extra then poe(escolha.extra.id, escolha.extra.nome) end
+  local cc = ns.cacaDB and ns.cacaDB()
+  if cc then poe(cc.id, cc.nome) end
+  for _, x in ipairs(ns.vigiaListar and ns.vigiaListar() or {}) do poe(x.id, x.nome) end
+  local db = rawget(_G, "CompraForeverDB")
+  local rec = type(db) == "table" and type(db.recentes) == "table" and db.recentes or {}
+  for _, x in ipairs(rec) do
+    if type(x) == "table" and type(x.id) == "number" then poe(x.id, x.nome) end
+  end
+  return L
+end
+
+local function filtrar()
+  local termo = string.lower(strtrim(escolha.filtro or ""))
+  local L, visto = {}, {}
+  local function poe(id, nome)
+    if visto[id] then return end
+    visto[id] = true
+    L[#L + 1] = { id = id, nome = nome }
+  end
+  local num = tonumber(termo)
+  if num and num > 0 and num == floor(num) then poe(num, nomeEscolha(num) or ("item " .. num)) end
+  for _, x in ipairs(doTopo()) do
+    if termo == "" or string.find(string.lower(x.nome), termo, 1, true) then poe(x.id, x.nome) end
+  end
+  if termo == "" then
+    for _, x in ipairs(escolha.indice) do
+      if x.base then poe(x.id, x.nome) end
+    end
+  else
+    for _, x in ipairs(escolha.indice) do
+      if string.sub(x.baixo, 1, #termo) == termo then poe(x.id, x.nome) end
+    end
+    for _, x in ipairs(escolha.indice) do
+      if string.find(x.baixo, termo, 1, true) then poe(x.id, x.nome) end
+    end
+    -- nome inteiro de um item que o cliente ja viu (fora dos dados e do Full)
+    if #L == 0 and #termo >= 3 and C_Item and C_Item.GetItemInfo then
+      local nome, link = C_Item.GetItemInfo(strtrim(escolha.filtro))
+      local id = type(link) == "string" and tonumber(string.match(link, "|Hitem:(%d+)"))
+      if id then poe(id, nome) end
+    end
+  end
+  escolha.lista = L
+  escolha.topo = min(escolha.topo, max(0, #L - ESC_LINHAS))
+end
+
+local function vigiado(id)
+  local w = ns.vigiaDB and ns.vigiaDB()
+  return w and w.itens[id] or nil
+end
+
+local function desenharEscolha()
+  local L = escolha.lista
+  local cc = ns.cacaDB and ns.cacaDB()
+  for i = 1, ESC_LINHAS do
+    local r, x = fila[i], L[escolha.topo + i]
+    if x then
+      r.id, r.nomeItem = x.id, x.nome
+      local marca = ""
+      if cc and cc.id == x.id then marca = " " .. VERDE .. "hunt|r"
+      elseif vigiado(x.id) then marca = " " .. AZUL .. "watch|r" end
+      r.nome:SetText(x.nome .. marca)
+      local p = precoVisto(x.id)
+      r.preco:SetText(p and ns.moeda(p) or "")
+      local ic = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(x.id)
+      r.icone:SetTexture(ic or 134400)
+      if escolha.sel == x.id then r.marca:Show() else r.marca:Hide() end
+      r:Show()
+    else
+      r.id, r.nomeItem = nil, nil
+      r:Hide()
+    end
+  end
+  if #L == 0 then
+    fsPagina:SetText("Nothing found: shift-click the item in your bags")
+  else
+    fsPagina:SetText((escolha.topo + 1) .. "-" .. min(escolha.topo + ESC_LINHAS, #L) .. " of " .. #L
+      .. (#L > ESC_LINHAS and "  (mouse wheel scrolls)" or ""))
+  end
+  local id = escolha.sel
+  if id then
+    local p = precoVisto(id)
+    local v = vigiado(id)
+    local estado = (cc and cc.id == id) and (VERDE .. " (hunting)|r") or (v and (AZUL .. " (watch <= " .. ns.moeda(v.teto) .. ")|r") or "")
+    fsSel:SetText((escolha.nome or ("item " .. id)) .. estado .. "  " .. CINZA .. (p and ("now " .. ns.moeda(p)) or "no price seen") .. "|r")
+  else
+    fsSel:SetText("Pick an item in the list")
+  end
+  btCacar:SetEnabled(id ~= nil)
+  btVigiar:SetEnabled(id ~= nil)
+  btTirar:SetEnabled(id ~= nil and vigiado(id) ~= nil)
+  fsMsgEsc:SetText(escolha.msg or "")
+end
+
+local function porPreco(cobre)
+  if not cobre or cobre < 1 then
+    cxOuro:SetText("")
+    cxPrata:SetText("")
+    cxCobre:SetText("")
+    return
+  end
+  cobre = floor(cobre)
+  local g, s, c = floor(cobre / 10000), floor((cobre % 10000) / 100), cobre % 100
+  cxOuro:SetText(g > 0 and tostring(g) or "")
+  cxPrata:SetText((g > 0 or s > 0) and tostring(s) or "")
+  cxCobre:SetText(tostring(c))
+end
+
+local function numeroDe(cx)
+  local n = tonumber(strtrim(cx:GetText() or ""))
+  if not n or n < 0 then return 0 end
+  return floor(n)
+end
+
+local function lerPreco()
+  return numeroDe(cxOuro) * 10000 + numeroDe(cxPrata) * 100 + numeroDe(cxCobre)
+end
+
+local function ultimaTrava()
+  local db = rawget(_G, "CompraForeverDB")
+  local t = type(db) == "table" and db.escolhaTrava
+  if type(t) == "number" and t >= 1 then return t end
+  return ns.CACA_TRAVA_PADRAO or 50000
+end
+
+-- escolhe o item e preenche o preco: o alvo da caca, o teto da vigia ou o menor preco visto
+local function selecionar(id, nome)
+  escolha.sel, escolha.msg = id, nil
+  escolha.nome = nomeEscolha(id) or nome
+  local cc = ns.cacaDB and ns.cacaDB()
+  local v = vigiado(id)
+  if cc and cc.id == id then porPreco(cc.alvo)
+  elseif v then porPreco(v.teto)
+  else porPreco(precoVisto(id)) end
+  local trava = (cc and cc.id == id and cc.trava) or ultimaTrava()
+  cxTrava:SetText(tostring(max(1, floor(trava / 10000))))
+  desenharEscolha()
+end
+
+local function lembrar(id, nome)
+  local db = rawget(_G, "CompraForeverDB")
+  if type(db) ~= "table" then return end
+  if type(db.recentes) ~= "table" then db.recentes = {} end
+  local r = db.recentes
+  for i = #r, 1, -1 do
+    if type(r[i]) ~= "table" or r[i].id == id then table.remove(r, i) end
+  end
+  table.insert(r, 1, { id = id, nome = nome })
+  while #r > MAX_RECENTES do table.remove(r) end
+end
+
+local function fecharEscolha()
+  for _, cx in ipairs({ busca, cxOuro, cxPrata, cxCobre, cxTrava }) do cx:ClearFocus() end
+  esc:Hide()
+end
+
+-- shift-clique num item (bolsa, chat, leilao) com a escolha aberta: o item vai para o topo e fica escolhido
+local comLink = false
+local function ganchoLink()
+  if comLink then return end
+  local u = rawget(_G, "ChatFrameUtil")
+  if type(u) ~= "table" or type(u.InsertLink) ~= "function" then return end
+  comLink = true
+  hooksecurefunc(u, "InsertLink", function(texto)
+    if not esc:IsShown() or type(texto) ~= "string" then return end
+    local id = tonumber(string.match(texto, "|Hitem:(%d+)"))
+    if not id then return end
+    local nome = string.match(texto, "%[(.-)%]")
+    escolha.extra = { id = id, nome = nomeEscolha(id) or nome or ("item " .. id) }
+    escolha.filtro, escolha.topo = "", 0
+    busca:SetText("")
+    filtrar()
+    selecionar(id, nome)
+    ns.atualizarPainel()
+  end)
+end
+
+local function abrirEscolha()
+  ganchoLink()
+  montarIndice()
+  escolha.extra, escolha.msg, escolha.topo, escolha.filtro = nil, nil, 0, ""
+  busca:SetText("")
+  dicaBusca:Show()
+  filtrar()
+  esc:Show()
+  local cc = ns.cacaDB and ns.cacaDB()
+  if cc then selecionar(cc.id, cc.nome) end
+end
+
+local function rolar(delta)
+  escolha.topo = min(max(0, #escolha.lista - ESC_LINHAS), max(0, escolha.topo - (delta or 0) * 3))
+  desenharEscolha()
+end
+
+local function pedido(paraCaca)
+  if not escolha.sel then escolha.msg = RED .. "Pick an item in the list|r" return nil end
+  local p = lerPreco()
+  if p < 1 then escolha.msg = RED .. "Type the max price (gold, silver, copper)|r" return nil end
+  if paraCaca and ns.compraOcupada and ns.compraOcupada() then escolha.msg = RED .. "Wait: a purchase is running|r" return nil end
+  return p
+end
+
+local function cacarEscolha()
+  local p = pedido(true)
+  if p and not ns.cacaLigar then escolha.msg, p = RED .. "Hunt not available|r", nil end
+  if not p then
+    desenharEscolha()
+    return
+  end
+  local g = numeroDe(cxTrava)
+  local trava = g > 0 and g * 10000 or ultimaTrava()
+  local db = rawget(_G, "CompraForeverDB")
+  if type(db) == "table" then db.escolhaTrava = trava end
+  local c = ns.cacaLigar(escolha.sel, nomeEscolha(escolha.sel), p, trava)
+  lembrar(c.id, c.nome)
+  local tecla = type(db) == "table" and db.tecla
+  print("CompraForever: hunting " .. c.nome .. " (" .. c.id .. ") <= " .. ns.moeda(c.alvo) .. ", cap " .. ns.moeda(c.trava)
+    .. ". Click the action button" .. (tecla and (" or press " .. tecla) or ""))
+  fecharEscolha()
+  ns.atualizarPainel()
+end
+
+local function vigiarEscolha()
+  local p = pedido(false)
+  if p and not (ns.vigiaPor and ns.vigiaDB and ns.vigiaDB()) then escolha.msg, p = RED .. "Watch not available|r", nil end
+  if not p then
+    desenharEscolha()
+    return
+  end
+  local id = escolha.sel
+  local it, novo = ns.vigiaPor(id, nomeEscolha(id), p, nil)
+  lembrar(id, it.nome)
+  escolha.msg = VERDE .. (novo and "Watching " or "Updated ") .. it.nome .. " <= " .. ns.moeda(it.teto) .. ", buys " .. it.qtd .. "|r"
+  print("CompraForever: " .. (novo and "watching " or "updated ") .. it.nome .. " (" .. id .. ") <= " .. ns.moeda(it.teto)
+    .. ", buy " .. it.qtd)
+  ns.atualizarPainel()
+end
+
+local function tirarEscolha()
+  local id = escolha.sel
+  if not id or not ns.vigiaTirar then return end
+  if ns.vigiaTirar(id) then
+    escolha.msg = "Unwatched " .. (escolha.nome or ("item " .. id))
+    print("CompraForever: unwatched " .. id)
+  end
+  ns.atualizarPainel()
+end
+
+local function pararCaca()
+  if ns.compraOcupada and ns.compraOcupada() then return end
+  local c = ns.cacaDesligar and ns.cacaDesligar()
+  if c then
+    local media = c.qtd > 0 and (" avg " .. ns.moeda(floor(c.gasto / c.qtd + 0.5))) or ""
+    print("CompraForever: hunt off: " .. c.nome .. " (" .. c.id .. "), bought " .. c.qtd .. media .. ", spent " .. ns.moeda(c.gasto))
+  end
+  ns.atualizarPainel()
+end
+
+busca:SetScript("OnTextChanged", function(self)
+  local t = self:GetText() or ""
+  if t == "" then dicaBusca:Show() else dicaBusca:Hide() end
+  if t == escolha.filtro then return end
+  escolha.filtro, escolha.topo = t, 0
+  filtrar()
+  desenharEscolha()
+end)
+busca:SetScript("OnEnterPressed", function(self)
+  self:ClearFocus()
+  local x = escolha.lista[1]
+  if x then selecionar(x.id, x.nome) end
+end)
+
+local ordemTab = { cxOuro, cxPrata, cxCobre, cxTrava }
+for i, cx in ipairs(ordemTab) do
+  cx:SetScript("OnEnterPressed", function(self)
+    self:ClearFocus()
+    cacarEscolha()
+  end)
+  cx:SetScript("OnTabPressed", function() ordemTab[(i % #ordemTab) + 1]:SetFocus() end)
+end
+
+for _, r in ipairs(fila) do
+  r:SetScript("OnClick", function(self)
+    if self.id then selecionar(self.id, self.nomeItem) end
+  end)
+  r:SetScript("OnMouseWheel", function(_, delta) rolar(delta) end)
+end
+lista:SetScript("OnMouseWheel", function(_, delta) rolar(delta) end)
+btFechar:SetScript("OnClick", function()
+  fecharEscolha()
+  ns.atualizarPainel()
+end)
+btCacar:SetScript("OnClick", function() cacarEscolha() end)
+btVigiar:SetScript("OnClick", function() vigiarEscolha() end)
+btTirar:SetScript("OnClick", function() tirarEscolha() end)
+btParar:SetScript("OnClick", function() pararCaca() end)
+btItens:SetScript("OnClick", function()
+  if esc:IsShown() then fecharEscolha() else abrirEscolha() end
+  ns.atualizarPainel()
+end)
+f:SetScript("OnHide", function() fecharEscolha() end)
+
 -- Atualizacao ------------------------------------------------------------------------------------------------
 
 local msgPainel = nil
@@ -476,7 +986,9 @@ function ns.atualizarPainel()
     btFull:SetEnabled(c.ah and not e.ocupado)
   end
 
-  local L = montarLinhas()
+  -- com a escolha de item aberta (secao 14), ela ocupa o lugar das linhas
+  local aberta = esc:IsShown()
+  local L = aberta and {} or montarLinhas()
   local n = min(#L, MAX_LINHAS)
   for i = 1, MAX_LINHAS do
     if i <= n then
@@ -488,6 +1000,10 @@ function ns.atualizarPainel()
     end
   end
   local yMsg = Y_LINHAS + n * ALT_LINHA + 2
+  if aberta then
+    yMsg = ESC_Y + ESC_ALT + 4
+    desenharEscolha()
+  end
   fsMensagem:ClearAllPoints()
   fsMensagem:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -yMsg)
   fsMensagem:SetText((ns.mensagem and ns.mensagem()) or msgPainel or "")
@@ -499,7 +1015,16 @@ function ns.atualizarPainel()
   else
     btIsca:Hide()
   end
-  f:SetHeight(yMsg + 16 + 8 + 28 + 8 + (ia and 26 or 0))
+  local caca = ns.cacaDB and ns.cacaDB()
+  if caca then
+    btParar:ClearAllPoints()
+    btParar:SetPoint("BOTTOMRIGHT", ia and btIsca or btAcao, "TOPRIGHT", 0, 4)
+    btParar:SetEnabled(not (ns.compraOcupada and ns.compraOcupada()))
+    btParar:Show()
+  else
+    btParar:Hide()
+  end
+  f:SetHeight(yMsg + 16 + 8 + 28 + 8 + (ia and 26 or 0) + (caca and 24 or 0))
 
   local a = ns.proximaAcao and ns.proximaAcao() or nil
   local prox = (a == nil and emRota()) and textoProximo(ns.plano) or nil
