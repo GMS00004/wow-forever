@@ -121,7 +121,7 @@ As respostas dos comandos saem em inglês.
 
 ## Janela nativa da Blizzard
 
-- O addon controla o CVar `damageMeterEnabled`, que mostra ou esconde a janela nativa do medidor. Com `janelaNativa = "esconder"` (padrão), fora de combate ele põe o CVar em `0`. Com `"deixar"`, não mexe nele.
+- O addon controla o CVar `damageMeterEnabled`, que mostra ou esconde a janela nativa do medidor. Com `janelaNativa = "esconder"`, fora de combate ele põe o CVar em `0`. Com `"deixar"`, não mexe nele. Desde 2026-11-29 o `Config.lua` está em `"deixar"`, a pedido do dono, que quer a janela nativa (a que mostra o grupo todo) sempre visível; a bancada cobre os dois modos (C35 para o `"deixar"`).
 - O valor que estava antes fica guardado por personagem, em `cvarAntes` no `CentralForeverDB`. Ele volta quando o addon é desligado, quando `janelaNativa` é `"deixar"` ou quando o dono pede a janela com `/central meter`.
 - Reserva: a central depende de o medidor coletar com a janela escondida. Só vale quando o próprio addon pôs o CVar em 0. Se três lutas seguidas, de pelo menos 10 s cada, passarem sem a linha do jogador, o addon devolve o CVar, avisa uma vez no chat e registra no diário. Uma luta sem dano não conta. Se a linha do jogador aparecer uma vez com o CVar em 0, a reserva nunca mais roda nesse personagem.
 - O CVar só muda fora de combate. A reserva liga com `reservaCVar`, e `reservaLutas` e `reservaDurMin` ajustam os números.

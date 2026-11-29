@@ -376,6 +376,8 @@ end
 -- C01 -----------------------------------------------------------------------
 def{
   id = "C01", titulo = "carga fora de combate, cacador com pet",
+  -- testa o modo "esconder" (o Config real passou a "deixar" em 2026-11-29)
+  cfg = function(c) c.janelaNativa = "esconder" end,
   jogo = CACADOR,
   passos = function(p)
     p.avancar(1)
@@ -936,6 +938,8 @@ def{
 -- C19 -----------------------------------------------------------------------
 def{
   id = "C19", titulo = "/reload em combate (carga com InCombatLockdown verdadeiro)",
+  -- testa o modo "esconder" (o Config real passou a "deixar" em 2026-11-29)
+  cfg = function(c) c.janelaNativa = "esconder" end,
   jogo = { classe = "HUNTER", pet = true, emCombate = true },
   passos = function(p)
     p.alvo{ nome = "Javali" }
@@ -1125,6 +1129,8 @@ def{
 -- C26 -----------------------------------------------------------------------
 def{
   id = "C26", titulo = "tres lutas seguidas de 12 s sem a linha do jogador, CVar em 0 posto pelo addon (U9 = nao coleta)",
+  -- testa o modo "esconder" (o Config real passou a "deixar" em 2026-11-29)
+  cfg = function(c) c.janelaNativa = "esconder" end,
   jogo = CACADOR,
   chaves = { U9 = "naocoleta" },
   passos = function(p)
@@ -1219,6 +1225,8 @@ def{
 -- C29 -----------------------------------------------------------------------
 def{
   id = "C29", titulo = "comando /central",
+  -- testa o modo "esconder" (o Config real passou a "deixar" em 2026-11-29)
+  cfg = function(c) c.janelaNativa = "esconder" end,
   jogo = CACADOR,
   passos = function(p)
     local B = __bancada
@@ -1288,6 +1296,8 @@ def{
 -- C31 -----------------------------------------------------------------------
 def{
   id = "C31", titulo = "luta sem dano (curta e longa) e depois uma luta normal",
+  -- testa o modo "esconder" (o Config real passou a "deixar" em 2026-11-29)
+  cfg = function(c) c.janelaNativa = "esconder" end,
   jogo = CACADOR,
   passos = function(p)
     p.avancar(5)
@@ -1316,6 +1326,8 @@ def{
 -- C32 -----------------------------------------------------------------------
 def{
   id = "C32", titulo = "luta normal e depois tres lutas de 12 s sem a linha",
+  -- testa o modo "esconder" (o Config real passou a "deixar" em 2026-11-29)
+  cfg = function(c) c.janelaNativa = "esconder" end,
   jogo = CACADOR,
   passos = function(p)
     p.avancar(5)
@@ -1402,6 +1414,40 @@ def{
     local l = a.ultimaLuta()
     a.igual(l and l.novasSessoes, 3, "novasSessoes do registro da luta")
     a.igual(#a.avulsas("nova_sessao"), 1, "entradas avulsas nova_sessao")
+  end,
+}
+
+-- C35 -----------------------------------------------------------------------
+-- O dono quis a janela nativa (a do grupo todo) sempre visivel, 2026-11-29: com "deixar" o
+-- addon devolve o cvarAntes que tiver guardado e depois nunca mais mexe no CVar.
+def{
+  id = "C35", titulo = "janelaNativa = deixar: devolve o cvarAntes uma vez e depois nao mexe no CVar",
+  jogo = { classe = "HUNTER", pet = true, cvars = { damageMeterEnabled = "0" } },
+  cfg = function(c) c.janelaNativa = "deixar" end,
+  dbInicial = { v = 1, personagens = { [CHAVE] = { cvarAntes = "1" } } },
+  passos = function(p)
+    local B = __bancada
+    p.avancar(5)
+    p.m.cvarCarga = B.J.cvars.damageMeterEnabled
+    p.m.antesApagado = (persAgora() or {}).cvarAntes == nil
+    p.alvo{ nome = "Javali" }
+    p.entrarCombate()
+    p.lutar(12)
+    p.sairCombate{}
+    p.avancar(8)
+    p.alvo{ nome = "Javali" }
+    p.entrarCombate()
+    p.avancar(12)
+    p.sairCombate{}
+    p.avancar(8)
+  end,
+  afirma = function(a, p)
+    a.igual(p.m.cvarCarga, "1", "CVar devolvido na carga")
+    a.ok(p.m.antesApagado, "cvarAntes devia ser apagado na carga")
+    a.igual(__bancada.J.cvars.damageMeterEnabled, "1", "CVar depois de duas lutas, uma sem a linha")
+    local pers = a.pers()
+    a.ok(pers and pers.cvarAntes == nil, "cvarAntes voltou a ser guardado")
+    a.ok(pers and not pers.reservaFeita, "a reserva rodou com deixar")
   end,
 }
 
