@@ -25,6 +25,7 @@ local ABAS = {
     { id = "minhas", rotulo = "Mine" }, { id = "zona", rotulo = "Zone" }, { id = "treinos", rotulo = "Trainers" },
   } },
   { id = "crafts", rotulo = "Crafts", icone = "Interface\\Icons\\INV_Misc_ArmorKit_17", subs = {} },
+  { id = "notas", rotulo = "Notes", icone = "Interface\\Icons\\INV_Misc_Note_01", subs = {} },
   { id = "ajuda", rotulo = "Help", icone = "Interface\\Icons\\INV_Misc_QuestionMark", subs = {
     { id = "perguntas", rotulo = "Questions" }, { id = "addons", rotulo = "Addons" }, { id = "sinais", rotulo = "Signs" },
   } },

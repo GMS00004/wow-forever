@@ -1,5 +1,5 @@
 {
- "gerado": "2026-11-17T16:20:43.810Z",
+ "gerado": "2026-11-29T21:12:07.582Z",
  "estrito": true,
  "personagem": {
   "nome": "Ignatius Stonejaw",
@@ -76,6 +76,12 @@
   {
    "chave": "crafts",
    "id": "crafts",
+   "sub": null,
+   "modo": "novo"
+  },
+  {
+   "chave": "notas",
+   "id": "notas",
    "sub": null,
    "modo": "novo"
   },
@@ -170,6 +176,12 @@
     "icone": "Interface\\Icons\\INV_Misc_ArmorKit_17",
     "id": "crafts",
     "rotulo": "Crafts",
+    "subs": []
+   },
+   {
+    "icone": "Interface\\Icons\\INV_Misc_Note_01",
+    "id": "notas",
+    "rotulo": "Notes",
     "subs": []
    },
    {
@@ -2740,15 +2752,15 @@
       "cor": "verde",
       "max": 225,
       "s": "?/225",
-      "valor": 186
+      "valor": 205
      }
     ],
     "icone": "Interface\\Icons\\INV_Misc_ArmorKit_17",
     "sub": [
-     "65 crafts, skill 186 to 225",
-     "Materials 35g 55s 10c, patterns 29s 00c",
-     "Worst case -4g 15s 82c, if all sells -4g 15s 70c",
-     "Live AH prices (Auctionator): 3 of 15 items seen today"
+     "20 crafts, skill 205 to 225",
+     "Materials 20g 28s 80c",
+     "Worst case -2g 87s 20c, if all sells -3g 18s 80c",
+     "Prices of 2026-11-17 21:45 (search the items on the AH to update)"
     ],
     "titulo": "Leatherworking route"
    },
@@ -2760,45 +2772,31 @@
    {
     "t": "receita",
     "destaque": true,
-    "faixa": "186-189",
-    "icone": "item:7374",
-    "itemId": 7374,
+    "faixa": "205-225",
+    "icone": "item:8193",
+    "itemId": 8193,
     "pilula": {
      "cor": "azul",
      "s": "Trainer"
     },
-    "s": "Dusky Leather Armor  x22",
-    "sub": "38s 80c each, worst case -26s 40c, if sold -57s 20c",
+    "s": "Nightscape Pants  x20",
+    "sub": "1g 01s 44c each, worst case -2g 87s 20c, if sold -3g 18s 80c",
     "tam": "grande"
-   },
-   {
-    "t": "card",
-    "cor": "laranja",
-    "icone": "item:5739",
-    "itemId": 5739,
-    "s": "Cheaper now: Barbaric Harness",
-    "sub": "186-189: about -19s 97c vs -26s 00c today. Ask for a new route."
    },
    {
     "t": "materiais",
     "lista": [
      {
-      "id": 4234,
-      "nome": "Heavy Leather",
-      "qtd": 220,
-      "tem": 62
-     },
-     {
-      "id": 3824,
-      "nome": "Shadow Oil",
-      "qtd": 22,
+      "id": 4304,
+      "nome": "Thick Leather",
+      "qtd": 280,
       "tem": 0
      },
      {
-      "id": 2321,
-      "nome": "Fine Thread",
-      "qtd": 44,
-      "tem": 12
+      "id": 4291,
+      "nome": "Silken Thread",
+      "qtd": 80,
+      "tem": 14
      }
     ],
     "recuo": 12
@@ -2814,230 +2812,10 @@
    },
    {
     "t": "sec",
-    "id": "crafts:prox",
-    "qtd": "5 steps",
-    "s": "Next"
-   },
-   {
-    "t": "receita",
-    "faixa": "189-197",
-    "icone": "item:5739",
-    "itemId": 5739,
-    "pilula": {
-     "cor": "azul",
-     "s": "Trainer"
-    },
-    "s": "Barbaric Harness  x14",
-    "sub": "33s 36c each, worst case -83s 72c, if sold -94s 64c",
-    "tam": "pequeno"
-   },
-   {
-    "t": "card",
-    "cor": "laranja",
-    "icone": "item:8176",
-    "itemId": 8176,
-    "s": "Cheaper now: Nightscape Headband",
-    "sub": "189-197: about -73s 44c vs -79s 28c today. Ask for a new route."
-   },
-   {
-    "t": "materiais",
-    "lista": [
-     {
-      "id": 4234,
-      "nome": "Heavy Leather",
-      "qtd": 196,
-      "tem": 62
-     },
-     {
-      "id": 2321,
-      "nome": "Fine Thread",
-      "qtd": 28,
-      "tem": 12
-     },
-     {
-      "id": 7071,
-      "nome": "Iron Buckle",
-      "qtd": 14,
-      "tem": 3
-     }
-    ],
-    "recuo": 12
-   },
-   {
-    "t": "receita",
-    "faixa": "197-200",
-    "icone": "item:8176",
-    "itemId": 8176,
-    "pilula": {
-     "cor": "azul",
-     "s": "Trainer"
-    },
-    "s": "Nightscape Headband  x3",
-    "sub": "38s 40c each, worst case -27s 54c, if sold -15s 45c",
-    "tam": "pequeno"
-   },
-   {
-    "t": "materiais",
-    "lista": [
-     {
-      "id": 4304,
-      "nome": "Thick Leather",
-      "qtd": 15,
-      "tem": 0
-     },
-     {
-      "id": 4291,
-      "nome": "Silken Thread",
-      "qtd": 6,
-      "tem": 14
-     }
-    ],
-    "recuo": 12
-   },
-   {
-    "t": "receita",
-    "cor": "verde",
-    "faixa": "200-205",
-    "icone": "item:252565",
-    "itemId": 252565,
-    "pilula": {
-     "cor": "dourado",
-     "s": "AH 29s 00c"
-    },
-    "s": "Mender's Mail Boots  x5",
-    "sub": "39s 66c each, vendor profit +16s 70c",
-    "tam": "pequeno"
-   },
-   {
-    "t": "materiais",
-    "lista": [
-     {
-      "id": 4234,
-      "nome": "Heavy Leather",
-      "qtd": 40,
-      "tem": 62
-     },
-     {
-      "dica": "Cheaper to make it yourself: Medium Hide + Salt (3s 15c each).",
-      "id": 4233,
-      "nome": "Cured Medium Hide",
-      "qtd": 10,
-      "tem": 0
-     },
-     {
-      "id": 5500,
-      "nome": "Iridescent Pearl",
-      "qtd": 10,
-      "tem": 0
-     }
-    ],
-    "recuo": 12
-   },
-   {
-    "t": "receita",
-    "faixa": "205-207",
-    "icone": "item:8176",
-    "itemId": 8176,
-    "pilula": {
-     "cor": "azul",
-     "s": "Trainer"
-    },
-    "s": "Nightscape Headband  x3",
-    "sub": "38s 40c each, worst case -27s 54c, if sold -15s 45c",
-    "tam": "pequeno"
-   },
-   {
-    "t": "materiais",
-    "lista": [
-     {
-      "id": 4304,
-      "nome": "Thick Leather",
-      "qtd": 15,
-      "tem": 0
-     },
-     {
-      "id": 4291,
-      "nome": "Silken Thread",
-      "qtd": 6,
-      "tem": 14
-     }
-    ],
-    "recuo": 12
-   },
-   {
-    "t": "receita",
-    "faixa": "207-225",
-    "icone": "item:8193",
-    "itemId": 8193,
-    "pilula": {
-     "cor": "azul",
-     "s": "Trainer"
-    },
-    "s": "Nightscape Pants  x18",
-    "sub": "1g 00s 32c each, worst case -2g 38s 32c, if sold -2g 49s 66c",
-    "tam": "pequeno"
-   },
-   {
-    "t": "materiais",
-    "lista": [
-     {
-      "id": 4304,
-      "nome": "Thick Leather",
-      "qtd": 252,
-      "tem": 0
-     },
-     {
-      "id": 4291,
-      "nome": "Silken Thread",
-      "qtd": 72,
-      "tem": 14
-     }
-    ],
-    "recuo": 12
-   },
-   {
-    "t": "sec",
     "id": "crafts:padroes",
     "limite": 6,
-    "qtd": 6,
+    "qtd": 1,
     "s": "Patterns"
-   },
-   {
-    "t": "item",
-    "estado": "agora",
-    "icone": "item:252899",
-    "itemId": 252899,
-    "s": "Pattern: Mender's Mail Boots",
-    "sub": "Buy the pattern on the AH: 29s 00c (10 listed)"
-   },
-   {
-    "t": "item",
-    "estado": "falta",
-    "icone": "item:8404",
-    "itemId": 8404,
-    "s": "Pattern: Wild Leather Vest",
-    "sub": "Not on the AH now; never seen there. Cheaper route if you find it."
-   },
-   {
-    "t": "item",
-    "estado": "depois",
-    "icone": "Interface\\Icons\\INV_Misc_Book_11",
-    "s": "Dusky Leather Armor",
-    "sub": "Learn it at the Leatherworking trainer (skill 145)."
-   },
-   {
-    "t": "item",
-    "estado": "depois",
-    "icone": "Interface\\Icons\\INV_Misc_Book_11",
-    "s": "Barbaric Harness",
-    "sub": "Learn it at the Leatherworking trainer (skill 160)."
-   },
-   {
-    "t": "item",
-    "estado": "depois",
-    "icone": "Interface\\Icons\\INV_Misc_Book_11",
-    "s": "Nightscape Headband",
-    "sub": "Learn it at the Leatherworking trainer (skill 175)."
    },
    {
     "t": "item",
@@ -3054,58 +2832,22 @@
    },
    {
     "t": "nota",
-    "s": "Still to buy: 33g 43s 62c, at today's AH prices."
+    "s": "Still to buy: 19g 65s 80c, at the route's prices."
    },
    {
     "t": "materiais",
     "lista": [
      {
-      "id": 4234,
-      "nome": "Heavy Leather",
-      "qtd": 456,
-      "tem": 62
-     },
-     {
       "id": 4304,
       "nome": "Thick Leather",
-      "qtd": 282,
+      "qtd": 280,
       "tem": 0
      },
      {
       "id": 4291,
       "nome": "Silken Thread",
-      "qtd": 84,
+      "qtd": 80,
       "tem": 14
-     },
-     {
-      "id": 2321,
-      "nome": "Fine Thread",
-      "qtd": 72,
-      "tem": 12
-     },
-     {
-      "id": 3824,
-      "nome": "Shadow Oil",
-      "qtd": 22,
-      "tem": 0
-     },
-     {
-      "id": 7071,
-      "nome": "Iron Buckle",
-      "qtd": 14,
-      "tem": 3
-     },
-     {
-      "id": 4233,
-      "nome": "Cured Medium Hide",
-      "qtd": 10,
-      "tem": 0
-     },
-     {
-      "id": 5500,
-      "nome": "Iridescent Pearl",
-      "qtd": 10,
-      "tem": 0
      }
     ],
     "titulo": "On the icon: what the rest of the route needs. Below: what you have (bags and bank) / needed."
@@ -3131,6 +2873,12 @@
    {
     "t": "nota",
     "s": "The chance of a skill point uses the Classic formula, not yet checked on Forever."
+   }
+  ],
+  "notas": [
+   {
+    "t": "vazio",
+    "s": "No notes yet. Ask the modder to write one."
    }
   ],
   "ajuda-perguntas": [

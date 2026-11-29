@@ -20,6 +20,8 @@
 //   trocando o simulado (nivel, livro, furia) e redisparando PLAYER_LEVEL_UP e SPELLS_CHANGED; a verificacao e
 //   (o cacador sem item "lembrete:"/"marco:" e sem macro cleanse_Mouse) roda num processo filho sem --classe.
 // --pular: cenario do treino pulado (a classe simulada e a escolhida).
+// --notas <arquivo.lua>: carrega antes do .toc o Lua do addon de notas (GuiaForeverNotas), como o jogo faz com o
+//   addon privado do jogador; sem ele, a aba Notes mostra o aviso de vazio (ARQUITETURA.md, secao 14).
 // Saida: 0 sem erro; 1 com erro de contrato, de construtor ou de desenho; 2 se um arquivo nem carregou.
 //
 // Lua 5.3 nao e o 5.1 do jogo: o ambiente poe unpack, table.getn, strtrim, tinsert, wipe etc. Diferencas que o
@@ -56,6 +58,7 @@ const LIVRES_CFG = Number(valorDe("--livres") ?? (PAL ? 1 : 0));
 const COM_FURIA = args.includes("--com-furia");
 const LW_CFG = Number(valorDe("--lw") ?? 55); // pericia de Leatherworking do cacador simulado (aba Crafts, 1.4)
 const SEM = args.flatMap((a, i) => (a === "--sem" && args[i + 1] !== undefined ? [args[i + 1]] : []));
+const NOTAS_LUA = valorDe("--notas"); // addon de notas do jogador (1.6)
 const SO_MACROS = args.includes("--macros"); // uso interno do processo filho do cacador (verificacao e)
 const CASO_FILHO = args.includes("--filho-cacador");
 if (args.includes("--paladino") && !PAL) { console.error("--paladino exige --classe PALADIN"); process.exit(2); }
@@ -957,6 +960,14 @@ const toc = readFileSync(join(pastaAddon, "GuiaForever.toc"), "utf8").split(/\r?
 const arquivos = toc.filter((l) => /\.lua$/i.test(l));
 let falhouCarga = false;
 const fontes = {};
+if (NOTAS_LUA) {
+  if (!existsSync(NOTAS_LUA)) { console.log(`CARGA --notas ${NOTAS_LUA}: arquivo nao existe`); falhouCarga = true; }
+  else {
+    const r = pcallLua("__carregar", "GuiaForeverNotas.lua", Uint8Array.from(readFileSync(NOTAS_LUA)));
+    if (!r.ok) { falhouCarga = true; console.log(`CARGA --notas: FALHOU ${String(r.erro)}`); }
+    else console.log(`CARGA --notas ${NOTAS_LUA}`);
+  }
+}
 for (const nome of arquivos) {
   const caminho = join(pastaAddon, nome);
   if (!existsSync(caminho)) { console.log(`CARGA ${nome}: arquivo nao existe`); falhouCarga = true; continue; }
@@ -1039,7 +1050,8 @@ function conferirBlocos(rotulo, blocos, prefixoIdx, problemas) {
     // C2
     const lims = [];
     limitesDe(b, lims);
-    for (const l of lims) if (l > 6) problemas.push({ sev, aba: rotulo, idx, regra: "C2", texto: `limite=${l}` });
+    // a aba Notes e texto livre do dono, lido inteiro: C2 nao vale nela (ARQUITETURA.md, secao 14)
+    if (!String(rotulo).startsWith("notas")) for (const l of lims) if (l > 6) problemas.push({ sev, aba: rotulo, idx, regra: "C2", texto: `limite=${l}` });
     // C5
     for (const x of textos) {
       const s = semCodigos(x);

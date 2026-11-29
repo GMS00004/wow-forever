@@ -627,3 +627,33 @@ Pedido do dono em 2026-11-17: as receitas com lucro vendendo ao vendedor com "um
 3. Fabricar ao vivo: o reagente com letra `F` e `fab` nos dados tem o preço refeito com o preço de agora dos reagentes da receita que o faz; o unitário continua sendo o menor entre leilão, vendedor e fabricar. Quando fabricar sai mais barato que comprar, o quadrado do material ganha a `dica` "Cheaper to make it yourself: <reagentes> (<preço> each, buying it <preço>)".
 
 Banco de prova em 2026-11-17, com o Auctionator simulado (Heavy Leather a 2s 15c): a seção mostra a Raptor Hide Harness com +4s 96c, mercado de cerca de 22 por dia e o padrão de vendedor se pagando em 5 crafts (as outras ficam de fora pelo preço simulado ou pela perícia); `--lw 186 --estrito --abrir --desenhar`, `--estrito --abrir` e `--classe PALADIN --estrito --desenhar` com `RESUMO erros=0 avisos=0`. Nada disso rodou no jogo ainda.
+
+## 14. Aba Notes (1.6, 2026-11-29)
+
+Pedido do dono em 2026-11-29: quando a gente faz uma rota ou um plano sob medida na conversa (o primeiro foi o caminho das quests da The Drowned City), ele quer ler no jogo, numa aba de texto livre, "só pra eu não ter que ficar abrindo o VS Code". Sem funcionalidade avançada: o agente escreve, o dono lê.
+
+### 14.1 Onde mora o texto
+
+| Peça | O quê |
+|---|---|
+| `<jogador>\notas\AAAA-MM-DD-assunto.md` | uma nota por arquivo, escrita pelo agente na pasta privada do jogador (fora deste repositório, que é público). O nome dá a data e a ordem; `LEIA-ME.md` é ignorado |
+| `ferramentas\guia\notas.mjs` | o gerador: lê as notas do jogador ativo (`jogador-ativo.txt`, ou `--jogador <pasta>`) e grava `<jogador>\addons\GuiaForeverNotas\` com `GuiaForeverNotas.toc` (a Interface copiada do `GuiaForever.toc`) e `GuiaForeverNotas.lua` (só ASCII: byte fora de 32 a 126 vira `\ddd`). Grava por `.tmp` e renomeia. Imprime `NOTA id=<id> blocos=<n>` por nota e `NOTAS n=<n> pasta=<p> interface=<i>` |
+| addon `GuiaForeverNotas` | o addon privado do jogador, ligado ao `AddOns` por junction (`ferramentas\dev-link.ps1`, manifesto `dev-guiaforevernotas`). Só define a global `GuiaForeverNotas = { em, lista = { { id, titulo, data, blocos } } }`, a nota mais nova primeiro |
+| `Notas.lua` (GuiaForever, carrega por último) | o construtor `ns.abasConstrutores.notas` e `ns.notasQtd()`. Lê a global com `rawget`; sem ela, ou sem nota válida, um `vazio` ("No notes yet. Ask the modder to write one.") |
+| `Janela.lua` | a aba `notas` (rótulo Notes, ícone `INV_Misc_Note_01`, sem sub-abas), depois de Crafts; sempre visível |
+
+Por que um addon à parte e não um arquivo de dados dentro do GuiaForever: a nota é do jogador e não pode ir para o repositório público; um arquivo ignorado pelo git dentro do GuiaForever faltaria no `.toc` de quem clona e quebraria o `checar-combate --toc` e o banco de prova. Com o addon à parte, cada jogador tem as suas notas e o GuiaForever não depende delas (regra 3).
+
+### 14.2 Markdown aceito
+
+`# Título` na primeira linha (sem ele, o nome do arquivo); `##` a `######` viram `sec`; linhas com `|` viram `tabela` (a primeira é o cabeçalho, a de traços some); `1. passo` vira `nota` "1. passo" e junta as linhas recuadas de baixo; `- item` vira `nota` própria; linha em branco fecha o parágrafo, e as linhas seguidas viram uma `nota` só. Negrito, crase e link `[texto](url)` perdem a marcação.
+
+### 14.3 A aba
+
+Um bloco `duas` (`id = "notas"`, coluna da esquerda de 170): na esquerda, uma linha por nota com o título e a data; na direita, um `titulo` (ícone da nota, título e a data como etiqueta) e os blocos da nota. O construtor copia só `sec`, `nota`, `item` e `tabela`, com os campos que conhece (dado estranho some, não quebra a janela). Exceções escritas da curadoria (11.1), porque nota é texto livre do dono, lido inteiro: C2 não vale (a `sec` sai com `limite = 200` e a `tabela` com o número de linhas, sem "Show N more"); C6 não pesa porque o texto longo vai em `nota`, que é parágrafo. C1 continua valendo: nota não cita fonte (a fonte fica na referência, em `..\..\..\comum\referencia\`).
+
+Uma nota nova ou mudada vale com `/reload` depois de rodar o gerador. Instalar a 1.6 pediu reiniciar o jogo (arquivo novo no `.toc` e addon novo).
+
+### 14.4 Banco de prova
+
+`rodar-janela.mjs --notas <arquivo.lua>` carrega o Lua do addon de notas antes do `.toc`, como o jogo faz; o C2 não é cobrado na aba `notas`. `ferramentas\guia\testar-notas.mjs` (na suíte como `notas-GuiaForever`) cobre o gerador (markdown, escape, ida e volta pelo Lua, ordem da pasta) e desenha a aba com a nota de exemplo `casos-notas\2026-01-02-exemplo.md` e sem notas: 31 casos. Mutações pegas em 2026-11-29: escape sem `\ddd` (5 falhas) e `sec` sem `limite` (1 falha). Resultado: `testar-notas` 0 falhas; `rodar-janela --estrito --abrir --desenhar` 0 erros e 0 avisos, com e sem `--notas`; o PALADIN também 0. Nada disso rodou no jogo ainda.
