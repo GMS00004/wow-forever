@@ -650,7 +650,7 @@ function ns.planejarRota(e)
   if fonteRota and fonteRota.em then
     local uf = e.ultimoFull
     if type(uf) == "table" then uf = uf.em end
-    if type(uf) == "number" and uf > fonteRota.em then info.velho = true end
+    if type(uf) == "number" and uf > fonteRota.em then info.velho = true; info.fullNovo = true end
     if e.agora and e.agora - fonteRota.em > 21600 then info.velho = true end
   end
 

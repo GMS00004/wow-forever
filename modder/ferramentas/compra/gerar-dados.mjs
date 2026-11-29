@@ -5,7 +5,7 @@
 // Uso: node ferramentas/compra/gerar-dados.mjs
 // Sem dependencias fora de ferramentas/pregao/comum.mjs (BUILD e a pasta dados/pregao vem de la).
 // Funcao de escrita de Lua copiada de ferramentas/pregao/rota.mjs.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { BUILD, DADOS } from '../pregao/comum.mjs';
@@ -15,6 +15,9 @@ const ENTRADA_RECEITAS = join(RAIZ, 'dados', 'pregao', 'receitas-lw.json');
 const ENTRADA_PRECOS = join(RAIZ, 'dados', 'pregao', 'precos.json');
 const ENTRADA_ROTAS = join(DADOS, 'rotas.json');
 const SAIDA = join(RAIZ, 'addons-proprios', 'CompraForever', 'Dados.lua');
+// Marca do recalculo automatico da rota (ferramentas/pregao/rota-auto.mjs, CONTRATO.md do pregao, secao 10.11): com
+// ela, o bloco rotas leva auto = true, e o painel troca o "say atualiza" pelos dois /reload.
+const MARCA_AUTO = join(DADOS, 'rota-auto.ligado');
 
 // Texto em Lua: barras invertidas e aspas escapadas; controles viram \ddd (checar-lua exige escapes validos).
 const escapaLua = (t) => t
@@ -191,6 +194,7 @@ function rotasLua(r) {
     campo('fonte', r.fonte, fonteRotaLua),
     campo('credito', r.credito),
     campo('treinoAte', r.treinoAte),
+    campo('auto', existsSync(MARCA_AUTO) ? true : null),
   ].filter(Boolean);
   const linhas = ['  rotas = {', `    ${cab},`];
   if (topo.length) linhas.push(`    ${topo.join(', ')},`);
@@ -253,6 +257,8 @@ for (const l of rot.linhas) L.push(l);
 L.push('}');
 L.push('');
 
-writeFileSync(SAIDA, L.join('\n'), 'utf8');
+// Gravacao segura: arquivo temporario e troca, para um /reload no meio nunca ler um Dados.lua pela metade.
+writeFileSync(SAIDA + '.tmp', L.join('\n'), 'utf8');
+renameSync(SAIDA + '.tmp', SAIDA);
 console.log(`receitas=${incluidas.size} itens=${idsItens.size} fabrica=${fabrica.size} vendedor=${vendedores} rotas=${rot.profs} passos=${rot.passos} itensRota=${rot.itens} naoAscii=${naoAscii}`);
 console.log(`gravado: ${SAIDA}`);

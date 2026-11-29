@@ -1,4 +1,4 @@
-# CompraForever 0.5.0
+# CompraForever 0.5.2
 
 Desde a 0.3.0 há duas modalidades: Profit (lucro, o texto abaixo) e a de rota, para subir uma profissão (seção no fim).
 O botão `CompraForeverModo`, no alto do painel, troca entre as duas.
@@ -223,6 +223,20 @@ A rota vem da ferramenta fora do jogo. Quando a linha do scan mostrar ` old` ou 
 
 Sem Full, a rota usa a foto pública (`public` na linha do scan). Esta versão não traz arquivo novo: `/reload` basta.
 
+Recálculo automático (desde a 0.5.1): com a tarefa "GMS WoW Rota Auto" ligada no PC
+(`ferramentas\pregao\rota-auto-tarefa.ps1 -Registrar`), o passo 3 acontece sozinho. A tarefa confere a cada minuto se o
+Full gravado no disco é mais novo que a rota e, se for, refaz a rota (uns 40 segundos). O painel avisa assim:
+
+| Aviso | O que fazer |
+|---|---|
+| `Newer Full: /reload, again in 2 min` | `/reload` agora (grava o Full no disco) e outro `/reload` uns 2 minutos depois (carrega a rota nova) |
+| `Old prices: Full scan, /reload` | a rota tem mais de 6 horas: Full scan na AH e siga o aviso de cima |
+| `SHORT <n> <item> > <teto>: Full scan, /reload` | o preço passou do teto: Full scan, e a rota se refaz com o preço de agora |
+
+O aviso some quando a rota nova entra. A tabela com o valor de cada material da rota nova fica em
+`dados\pregao\relatorios\rota-materiais-ultima.md` (`node ferramentas\pregao\materiais.mjs --prof lw --de 225` imprime
+de novo). Sem a tarefa, os avisos são os de antes (`say atualiza`, `new estimate`).
+
 Comandos da rota:
 
 | Comando | O que faz |
@@ -233,6 +247,7 @@ Comandos da rota:
 | `/compra tolerance [0-100]` | folga sobre o teto da rota, em % (padrão 10) |
 | `/compra margin [0-50]` | quantidade a mais comprada, em % (padrão 0) |
 | `/compra steps` | imprime os passos da rota do modo atual, com feito, agora e próximo |
+| `/compra chances` | desde a 0.5.2: quantos crafts de cada receita deram ponto, contra a chance da fórmula. O addon anota sozinho cada craft das seis profissões (pela janela da Blizzard ou pelo botão), para medir a chance real no Forever |
 | `/compra sonda prof` | diagnóstico das APIs de profissão; grava em `CompraForeverDB.sonda` (vai ao disco no `/reload`) |
 
 ## Para desfazer

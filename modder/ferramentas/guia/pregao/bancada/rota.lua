@@ -398,6 +398,8 @@ TS("CraftRecipe", function(magia, n)
   for k = 1, floor(n) do
     B.agendar(A.P.t_craft * k, function()
       if ep ~= C.craftEpoca then return end
+      -- cada craft comeca com o START (0.5.2: o registro de chance le a pericia do comeco do cast)
+      B.disparar("UNIT_SPELLCAST_START", "player", guid, magia)
       if lim and k == lim + 1 then
         C.craftEpoca = C.craftEpoca + 1
         B.disparar("UNIT_SPELLCAST_INTERRUPTED", "player", guid, magia)
@@ -788,7 +790,8 @@ local function fixtureEng150()
     perto = { Anvil = true },
     dados = {
       rotas = {
-        versao = 1, geradoEm = AGORA - 3600, fonte = { tipo = "full", em = AGORA - 7200, n = 6944 }, credito = true,
+        -- auto = false: o fixture nao herda o auto = true do Dados.lua real (mesclar); o rota-28 liga o auto no passo 1
+        versao = 1, geradoEm = AGORA - 3600, fonte = { tipo = "full", em = AGORA - 7200, n = 6944 }, credito = true, auto = false,
         itens = ritens,
         profs = {
           engineering = {

@@ -134,8 +134,16 @@ end
 -- Dicas da rota, por urgencia: sem preco (Scan), item acima do teto, item bloqueado, rank, foco/objeto/padrao, Full
 -- novo; depois o treino que o trecho de compra pede. No painel normal cabem 4 (o resto do treino vira "+N more"); no
 -- treinador e no correio (todas = true) vai tudo, com o treino inteiro.
+-- Com o recalculo automatico (rotas.auto, 0.5.1), a rota se refaz fora do jogo uns 1 a 2 minutos depois de o Full chegar
+-- ao disco (no /reload): os textos do SHORT e do Full novo dizem isso, em vez de "say atualiza".
+local function rotaAuto()
+  local d = CompraForeverDados
+  return d ~= nil and d.rotas ~= nil and d.rotas.auto == true
+end
+
 local function dicasRota(r, L, todas)
   local u = {}
+  local auto = rotaAuto()
   local semPreco = ns.plano ~= nil and ns.plano.motivo == "semPreco"
   for _, c in ipairs(r.curtos or {}) do
     if c.tipo == "semPreco" then semPreco = true end
@@ -143,7 +151,8 @@ local function dicasRota(r, L, todas)
   if semPreco then u[#u + 1] = "Scan at the AH" end
   for _, c in ipairs(r.curtos or {}) do
     if c.tipo == "preco" then
-      u[#u + 1] = RED .. "SHORT " .. tostring(c.falta) .. " " .. tostring(c.nome) .. " > " .. ns.moeda(c.cap or 0) .. ": new estimate|r"
+      u[#u + 1] = RED .. "SHORT " .. tostring(c.falta) .. " " .. tostring(c.nome) .. " > " .. ns.moeda(c.cap or 0)
+        .. (auto and ": Full scan, /reload|r" or ": new estimate|r")
     elseif c.tipo == "bloqueio" then
       u[#u + 1] = RED .. "BLOCKED " .. tostring(c.nome) .. ": learn its recipe first|r"
     end
@@ -156,7 +165,11 @@ local function dicasRota(r, L, todas)
     if string.find(d, "^PLACE") or string.find(d, "^LEARN") or string.find(d, "needed") then u[#u + 1] = d
     else u[#u + 1] = d .. " needed" end
   end
-  if r.velho then u[#u + 1] = "Newer Full: say atualiza" end
+  if r.velho then
+    if not auto then u[#u + 1] = "Newer Full: say atualiza"
+    elseif r.fullNovo then u[#u + 1] = "Newer Full: /reload, again in 2 min"
+    else u[#u + 1] = "Old prices: Full scan, /reload" end
+  end
   local trein, ate = {}, r.chega or r.pericia or 0
   for _, x in ipairs(r.treinar or {}) do
     if todas or (x.aprende or 0) <= ate then

@@ -281,6 +281,92 @@ ns.ao("CHAT_MSG_SKILL", function(texto)
   end
 end)
 
+-- Registro de chance de ponto (0.5.2, 2026-11-28; CONTRATO 15). Pedido do dono depois de 10 Nightscape Pants sem ponto
+-- no 242: cada craft de receita conhecida de uma das seis profissoes vai para CompraForeverDB.chances[magia][pericia] =
+-- { n = crafts, p = crafts com ponto, em }, para medir a chance real no Forever contra (G - X) / (G - Y). So le eventos
+-- do "player" (UNIT_SPELLCAST_START, _SUCCEEDED, _INTERRUPTED, _FAILED); a pericia vem do registro que o CHAT_MSG_SKILL e
+-- a janela mantem. A ordem entre o CHAT_MSG_SKILL e o _SUCCEEDED nao importa: o ponto se decide 1 s depois do fim do
+-- cast, comparando a pericia de entao com a do comeco do cast.
+local CH = { pend = nil, ult = {} }
+
+local function periciaDe(slug)
+  local prof = type(CompraForeverCharDB) == "table" and CompraForeverCharDB.prof
+  local reg = type(prof) == "table" and prof[slug]
+  return type(reg) == "table" and tonumber(reg.pericia) or nil
+end
+
+local function slugDaMagia(magia)
+  local prof = type(CompraForeverCharDB) == "table" and CompraForeverCharDB.prof
+  if type(prof) ~= "table" or type(magia) ~= "number" then return nil end
+  for _, p in ipairs(ns.PROFS) do
+    local reg = prof[p.slug]
+    if type(reg) == "table" and type(reg.ids) == "table" and reg.ids[magia] then return p.slug end
+  end
+  return nil
+end
+
+function ns.chancesDB()
+  if type(CompraForeverDB) ~= "table" then return nil end
+  if type(CompraForeverDB.chances) ~= "table" then CompraForeverDB.chances = {} end
+  return CompraForeverDB.chances
+end
+
+local function fecharChance(p)
+  if not p or p.fechado then return end
+  p.fechado = true
+  if CH.pend == p then CH.pend = nil end
+  local depois = periciaDe(p.slug)
+  if type(p.s) ~= "number" or type(depois) ~= "number" then return end
+  CH.ult[p.slug] = depois
+  local c = ns.chancesDB()
+  if not c then return end
+  local m = c[p.magia]
+  if type(m) ~= "table" then m = {}; c[p.magia] = m end
+  local e = m[p.s]
+  if type(e) ~= "table" then e = { n = 0, p = 0 }; m[p.s] = e end
+  e.n = (e.n or 0) + 1
+  if depois > p.s then e.p = (e.p or 0) + 1 end
+  e.em = time()
+end
+
+ns.ao("UNIT_SPELLCAST_START", function(unidade, guid, magia)
+  if unidade ~= "player" then return end
+  local slug = slugDaMagia(magia)
+  if not slug then return end
+  if CH.pend and CH.pend.ok then fecharChance(CH.pend) end
+  CH.pend = { magia = magia, slug = slug, s = periciaDe(slug), guid = guid }
+end)
+
+ns.ao("UNIT_SPELLCAST_SUCCEEDED", function(unidade, guid, magia)
+  if unidade ~= "player" then return end
+  local p = CH.pend
+  if not (p and not p.ok and p.magia == magia) then
+    -- sem START (craft sem tempo de cast): vale a pericia do fim do craft anterior da mesma profissao; sem ela, so
+    -- guarda a pericia de 1 s depois para o proximo
+    local slug = slugDaMagia(magia)
+    if not slug then return end
+    if CH.pend and CH.pend.ok then fecharChance(CH.pend) end
+    local s = CH.ult[slug]
+    if type(s) ~= "number" then
+      CH.pend = nil
+      C_Timer.After(1, function() CH.ult[slug] = periciaDe(slug) end)
+      return
+    end
+    p = { magia = magia, slug = slug, s = s, guid = guid }
+    CH.pend = p
+  end
+  p.ok = true
+  C_Timer.After(1, function() fecharChance(p) end)
+end)
+
+local function cancelarChance(unidade, _, magia)
+  if unidade ~= "player" then return end
+  local p = CH.pend
+  if p and not p.ok and p.magia == magia then CH.pend = nil end
+end
+ns.ao("UNIT_SPELLCAST_INTERRUPTED", cancelarChance)
+ns.ao("UNIT_SPELLCAST_FAILED", cancelarChance)
+
 -- reserva: a gravacao mais nova do GuiaForever para este personagem
 local function conhecidasDoGuia()
   local g = rawget(_G, "GuiaForeverDB")
@@ -793,6 +879,41 @@ local function comandoPassos()
   end
 end
 
+-- /compra chances: o que o registro de chance mediu, por receita, contra a formula (CONTRATO 15)
+local function comandoChances()
+  local c = type(CompraForeverDB) == "table" and CompraForeverDB.chances
+  if type(c) ~= "table" or next(c) == nil then dizer("chances: no crafts recorded yet") return end
+  local rotas = type(CompraForeverDados) == "table" and CompraForeverDados.rotas
+  local function receita(magia)
+    if type(rotas) ~= "table" or type(rotas.profs) ~= "table" then return nil end
+    for _, p in pairs(rotas.profs) do
+      local r = type(p) == "table" and type(p.receitas) == "table" and p.receitas[magia]
+      if type(r) == "table" then return r end
+    end
+    return nil
+  end
+  local pct = function(x) return tostring(floor(x * 100 + 0.5)) .. "%" end
+  local linhas = 0
+  for magia, m in pairs(c) do
+    if type(m) == "table" and linhas < 12 then
+      local n, pts, esp = 0, 0, 0
+      local r = receita(magia)
+      for s, e in pairs(m) do
+        if type(e) == "table" and type(s) == "number" then
+          n = n + (e.n or 0)
+          pts = pts + (e.p or 0)
+          if r and ns.rotaChance then esp = esp + (e.n or 0) * ns.rotaChance(r, s) end
+        end
+      end
+      if n > 0 then
+        dizer(tostring(r and r.nome or magia) .. ": " .. n .. " crafts, " .. pts .. " points (" .. pct(pts / n) .. ")"
+          .. (r and (", formula " .. pct(esp / n)) or ""))
+        linhas = linhas + 1
+      end
+    end
+  end
+end
+
 local function comando(msg)
   msg = strtrim(msg or "")
   local sub, arg = string.match(msg, "^(%S+)%s*(.-)$")
@@ -831,6 +952,8 @@ local function comando(msg)
     comandoModo(arg)
   elseif sub == "steps" then
     comandoPassos()
+  elseif sub == "chances" then
+    comandoChances()
   elseif sub == "sonda" then
     if string.lower(arg) == "prof" then
       if ns.sondaProf then ns.sondaProf() else dizer("probe not available") end
@@ -858,7 +981,7 @@ local function comando(msg)
     cfg.duracao = v
     dizer("dur " .. v)
   else
-    dizer("/compra [reserva <valor> | desconto <0-99> | lucro <valor> | grande <valor> | pequena <valor> | mode [profit|<prof> [150|225|250]] | tolerance [0-100] | margin [0-50] | steps | sonda [prof] | watch | unwatch | hunt | key | bait | baitkey | post | sell | duration]")
+    dizer("/compra [reserva <valor> | desconto <0-99> | lucro <valor> | grande <valor> | pequena <valor> | mode [profit|<prof> [150|225|250]] | tolerance [0-100] | margin [0-50] | steps | chances | sonda [prof] | watch | unwatch | hunt | key | bait | baitkey | post | sell | duration]")
   end
 end
 

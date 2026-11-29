@@ -28,6 +28,7 @@ item ao vendedor, subindo a perícia sem perder ouro, ou vendendo no leilão. S�
 | `naowh.mjs` | sessão principal, 2026-11-23 | lê a tabela de receitas e a lista de reagentes sem limite do Naowh Forever (seção 10.2) |
 | `legado.mjs`, `testes/testar-legado.mjs` | sessão principal, 2026-11-23 | custo do 150 nas seis profissões de ofício e o teste de casos fixos (seção 10) |
 | `estimativas.mjs` | sessão principal, 2026-11-23 | preços da hora, scan exportado e a conta do legado num comando (seção 10.8) |
+| `rota-auto.mjs`, `rota-auto-tarefa.ps1`, `materiais.mjs`, `testes/testar-rota-auto.mjs` | sessão principal, 2026-11-28 | recálculo automático da rota com Full novo e a tabela do valor de cada material (seção 10.11) |
 
 ## 3. `receitas-lw.json` (tarefa 1)
 
@@ -483,6 +484,27 @@ todo item de `precosMat` ganha também `nome`. A conta da ferramenta já usava o
 `crafts.mjs`): em 2026-11-17, a Cured Medium Hide da Mender's Mail Boots saía a 3s 15c fabricada (Medium Hide 2s 70c
 mais Salt 45c) contra 4s 35c no leilão. Teste: casos V5, N1 e N2 do `testes\testar-padroes.mjs`.
 
+## 6.6 Escolha da receita com 90% de confiança (2026-11-28)
+
+O dono fez 10 Nightscape Pants sem ponto no 242. A chance de ponto é (G − X) / (G − Y) (`chanceEm`; a regra dele, "fatore
+isso 100% das vezes", e as fontes estão em `comum\referencia\profissoes-forever.md`, seção "Chance de ponto por
+craft"): 15% no 242. A rota escolhia a receita pelo custo médio do ponto (`e = 1 / (c x pontos)`), e nessa média a calça
+verde ainda ganhava da Wicked Leather Bracers laranja. Decisão do dono: "Pelo custo com 90% de confiança".
+
+- `craftsConfianca(c, pontos, q)` (exportada): o menor `n` com `1 - (1 - c)^n >= q`, dividido pelos pontos por craft;
+  laranja dá 1, chance 0 dá infinito. A 15% são 15 crafts; a 10%, 22; a 50%, 4.
+- `calcularRota(..., { confianca })`: com um número entre 0 e 1, o custo do ponto que decide a receita (`k`, inclusive
+  pelo `custoPonto` do legado) usa `craftsConfianca`; as quantidades, os passos e o crédito seguem pela média, como o
+  planejador do CompraForever (a paridade R20 não muda). Sem a opção, a média, como antes: os casos fixos
+  (`testar-rota`, `testar-legado`, `testar-crafts`) chamam sem ela e não mudaram.
+- `escolherRota` repassa `confianca`; `avaliarTrechos`, `avaliarProfissao` e `avaliarCom` do `legado.mjs` também.
+- Linha de comando: `legado.mjs` e `rota.mjs` usam `--confianca 0.9` por padrão; `--confianca 0` volta à média. O
+  `rotas.json` grava `confianca`, e o `rota-auto.mjs` repete a da rota de agora (`argsDaRota`). O cabeçalho do legado diz
+  `escolha com 90% de confianca` ou `escolha pela media`.
+- Working Overtime: o dono tem 0 ranks e não vai investir por ora (2026-11-28), então a chance é a da fórmula base.
+- Teste: `testes\testar-confianca.mjs` (15 casos: a conta de `craftsConfianca`, a verde contra a laranja no 242, a verde
+  muito mais barata que ainda ganha e o `argsDaRota`), no `testar-tudo.ps1`.
+
 ## 7. `coletar-foto.mjs` e a pasta de fotos (2026-11-18)
 
 Por quê: a foto pública (`us-111.txt`) é sobrescrita a cada `baixar-precos`. Só ficava a última hora, e a série
@@ -867,6 +889,61 @@ quantidades a partir da perícia real. Mudanças no `legado.mjs`, todas com test
 
 O Full vale 6 horas (`comFullCompra`); depois disso a conta cai na foto pública, e agora isso fica escrito em
 `rotas.fonte`, que o painel do addon mostra.
+
+### 10.11 Recálculo automático da rota e o valor de cada material (2026-11-28)
+
+Pedidos do dono em 2026-11-28, com o jogo aberto e a caminho do LW 250: "garanta que quando eu for executar o levelling
+de LW, a ferramenta vai recalcular a rota, caso necessário" e "qual o valor de cada material? vc tem que apresentar para
+mim sempre que recalcular a rota". A escolha dele foi "Faça agora (Recomendado)": uma tarefa agendada, no lugar de levar a conta para
+dentro do addon.
+
+- `rota-auto.mjs` (sem opção, `--simular` ou `--forcar`): lê o `CompraForever.lua` da SavedVariables (`lerFullCompra`)
+  e o `rotas.json`. `decidir({ full, fonte, estado, agora, forcar })` roda a conta quando há Full com `em`, de até 6
+  horas (21600 s, inclusive), mais novo que `rotas.fonte.em`, e o mesmo Full ainda não falhou 3 vezes
+  (`MAX_TENTATIVAS`); os motivos são `sem-full`, `full-velho`, `rota-em-dia`, `desistiu`, `full-novo` e `forcado`. A
+  conta é o `estimativas.mjs` com `argsDaRota(rotas.json)` (`--ate`, `--marcos`, `--treino-ate` e `--sem-credito` da
+  rota de agora), com prazo de 8 minutos. Trava `dados\pregao\rota-auto.lock` (aberta com `wx`; a de mais de 15 minutos
+  é de rodada morta e sai). Estado em `rota-auto.json` (`full`, `tentativas`, `visto` a cada rodada, `motivo`,
+  `codigo`, `entrou`, `materiais`); a saída do estimativas vai para `rota-auto.log` (cortado aos 512 KB). Com código 0,
+  grava a tabela dos materiais em `relatorios\rota-materiais-<AAAAMMDD-HHMM>.md` e em `rota-materiais-ultima.md`, e uma
+  linha `rota-auto` no `registro.md` do jogador ativo. Saída: uma linha `ROTA-AUTO <motivo> ...`; código 0 (feito ou
+  nada a fazer), 1 (trava ocupada), 2 (sem `rotas.json` ou sem a pasta SavedVariables), 3 (a conta falhou, ou o Full
+  não entrou na rota).
+- `rota-auto-tarefa.ps1` (`-Simular` por padrão, `-Registrar`, `-Remover`): a tarefa "GMS WoW Rota Auto", a cada
+  minuto (`PT1M` por um dia, todo dia), `IgnoreNew`, até 9 minutos, sem janela, pelo mesmo `coletor-oculto.vbs` do
+  coletor. `-Registrar` cria a marca `dados\pregao\rota-auto.ligado`, e `-Remover` a apaga.
+- `..\compra\gerar-dados.mjs`: com a marca, o bloco `rotas` do `Dados.lua` leva `auto = true` (seção 12.1 do
+  `CONTRATO.md` do CompraForever), e o arquivo passa a ser gravado por troca (`.tmp` e `rename`), para um `/reload` no
+  meio nunca ler o arquivo pela metade.
+- `materiais.mjs` (`--prof <slug ou curto>`, `--de N`, `--tolerancia 10`, `--rotas <arq>`): uma tabela por trecho com
+  material, quantidade, onde (leilão, vendedor, fabricar), preço por unidade (`custo / qtd` arredondado; o `preco` no
+  vendedor), teto de compra (`floor(teto x (100 + tolerancia) / 100)`, o máximo que o botão paga) e total, do mais caro
+  ao mais barato, com o total do trecho sem o fabricado. Exporta `linhasTrecho` e `tabelaMateriais`.
+- Medido em 2026-11-28 [local]: a rodada leva uns 40 s com a foto pública baixada, e a tarefa rodou sozinha às 05h34,
+  com resultado 0.
+- Testes: `testes\testar-rota-auto.mjs` (25 casos: a decisão, os argumentos, as linhas e a tabela) no
+  `testar-tudo.ps1`; o cenário `rota-28` da bancada para os textos do painel.
+
+### 10.12 Receita com recarga fica fora da rota (2026-11-28)
+
+Achado ao responder ao dono quanto custa a Alchemy do 0 ao 275: a rota usava 90 Transmute: Iron to Gold, e no cliente
+do Forever essa magia tem `RecoveryTime` de 3.600.000 ms (1 hora) na tabela `SpellCooldowns` [local] (wago.tools, build
+da ferramenta). A rota da Tailoring do 230 ao 250 usava 20 Mooncloth, com 95 horas de recarga. A conta supõe craftar
+quantas vezes quiser, então essas rotas não fecham.
+
+- `legado.mjs`, na linha de comando: `receitasComRecarga()` lê `SpellCooldowns` pelo `tabela()` (cache em
+  `dados\pregao\cache\`) e guarda a magia com `RecoveryTime` ou `CategoryRecoveryTime` acima de 0. Cada profissão
+  passa as suas em `semRecarga` (`avaliarTrechos`, `avaliarProfissao`, `avaliarCom`), que entram no conjunto inicial de
+  magias tiradas, ao lado das que pedem objeto de acampamento sem preço. Sem a tabela, o aviso vai para o stderr e a
+  rota fica como antes. As funções sem a opção não mudam (os casos fixos do `testar-legado` seguem iguais).
+- O relatório ganha o aviso 10, com as receitas tiradas, a profissão e as horas de recarga.
+- Em 2026-11-28 foram tiradas 14 receitas da Alchemy (as transmutações, de 1 a 47 horas) e a Mooncloth da Tailoring.
+  As outras quatro profissões não têm receita com recarga.
+- Efeito, com o Full das 16h43: a Alchemy do 1 ao 275 passou de 19g 79s para 27g 13s de compra. Do 225 ao 250 entram a
+  Nature Protection Potion e a Elixir of Greater Intellect; do 250 ao 275, a Stonescale Oil, a Elixir of Greater
+  Intellect e a Elixir of Greater Defense, cujo padrão no cliente se chama "Recipe: Elixir of Superior Defense". A
+  Tailoring do 225 ao 250 passou a usar a Runecloth Belt e a Brightcloth Cloak. As rotas do CompraForever foram refeitas
+  (`rota-auto.mjs --forcar`).
 
 ## 11. Casa de leilão e facção do jogador (2026-11-26)
 

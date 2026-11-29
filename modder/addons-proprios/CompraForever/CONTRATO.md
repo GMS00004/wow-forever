@@ -295,6 +295,7 @@ rotas = {
   versao = 1, geradoEm = 1795470000,                    -- epoch da rodada do legado
   fonte = { tipo = "full", em = 1795467617, n = 6944 }, -- ou { tipo = "publica", em = <epoch da foto> }
   credito = true, treinoAte = nil,                      -- crafts com o credito dos intermediarios; --treino-ate
+  auto = true,                                          -- 0.5.1: so com o recalculo automatico ligado (12.7)
   itens = { [id] = { nome = "Linen Cloth", vende = 13, pilha = 20, vinculo = 0 } },  -- todo item citado por uma rota
   profs = {
     engineering = {
@@ -555,6 +556,12 @@ carta a caminho); entradas com mais de 30 dias saem.
   first`, o rank, as dicas do passo, `Newer Full: say atualiza`; depois o `TRAIN` das receitas que o trecho de compra
   pede (aprende até o `chega`), e o resto como `TRAIN +<n> more (see them at the trainer)`. No treinador e no correio
   vão todas, com o treino inteiro.
+- Recálculo automático (0.5.1, 2026-11-28; `ferramentas\pregao\CONTRATO.md`, seção 10.11): com
+  `CompraForeverDados.rotas.auto == true`, o SHORT termina em `: Full scan, /reload` no lugar de `: new estimate`, e
+  `velho` vira `Newer Full: /reload, again in 2 min` quando `plano.rota.fullNovo` (Full do jogo mais novo que a fonte,
+  marcado pelo planejador junto com o `velho`) ou `Old prices: Full scan, /reload` quando a fonte só passou de 6 horas.
+  Sem `auto`, os textos de antes. Cenário `rota-28`; o fixture `eng150` fixa `auto = false`, para não herdar o
+  `Dados.lua` real.
 - Rota-mode também replaneja ao entrar no mundo (depois de um `/reload`) e meio segundo depois de a bolsa mudar, sem
   ação em andamento; no fim de cada lote, a perícia gravada sobe para a da janela, mesmo sem evento de perícia.
 
@@ -792,3 +799,26 @@ novo no TOC (o `/reload` basta): tudo em `Painel.lua`.
   lista): as duas quebram o `compra-23`. Rodada de 2026-11-27 (jogo aberto): `compra` 24 e `rota` 29, 0 erros;
   `checar-lua` ok; `checar-combate` só com o R9 já conhecido. Nada da escolha rodou no jogo ainda: aparência das
   caixas (`InputBoxTemplate`), roda do mouse sobre as linhas e o shift-clique só se confirmam no cliente.
+
+## 15. Registro de chance de ponto (0.5.2, 2026-11-28)
+
+Pedido do dono depois de 10 Nightscape Pants sem ponto no 242, com a escolha "Sim, anotar (Recomendado)": medir a chance
+real de ponto no Forever contra a fórmula (G − X) / (G − Y) (`comum\referencia\profissoes-forever.md`, seção "Chance de
+ponto por craft"). Sem arquivo novo no TOC (o `/reload` basta): tudo em `Nucleo.lua`.
+
+- Gravação: `CompraForeverDB.chances[magia][pericia] = { n = crafts, p = crafts com ponto, em }`, na conta inteira, com
+  a perícia do começo do cast.
+- Receita contada: magia que está nos `ids` de alguma das seis profissões em `CompraForeverCharDB.prof`.
+- Eventos, só do `"player"` e só leitura: `UNIT_SPELLCAST_START` abre o pendente com a perícia de agora
+  (`prof[slug].pericia`, que o `CHAT_MSG_SKILL` e a janela mantêm), fechando antes o pendente já terminado;
+  `UNIT_SPELLCAST_SUCCEEDED` marca o fim e fecha 1 s depois (`C_Timer.After`), com ponto quando a perícia de então passa
+  da do começo, de modo que a ordem entre o `CHAT_MSG_SKILL` e o `_SUCCEEDED` não importa; `_INTERRUPTED` e `_FAILED`
+  descartam o pendente que não terminou. Sem `START` (craft sem tempo de cast), vale a perícia guardada no fim do craft
+  anterior da mesma profissão; sem ela, o craft não conta e só guarda a perícia de 1 s depois.
+- `/compra chances`: até 12 linhas `<receita>: <n> crafts, <p> points (<p/n>%), formula <média da fórmula>%`, com a
+  fórmula pela receita da rota (`ns.rotaChance`) quando ela está em `CompraForeverDados.rotas`.
+- Limite conhecido: se um craft terminar e o próximo começar antes do `CHAT_MSG_SKILL` do primeiro, o ponto pode cair no
+  segundo. A bancada manda o `CHAT_MSG_SKILL` antes do `_SUCCEEDED`; no jogo a ordem não foi conferida.
+- Bancada: o falso de craft (`bancada\rota.lua`) passou a mandar `UNIT_SPELLCAST_START` no começo de cada craft; cenário
+  `rota-29` (roteiro sobe, não, sobe, não: perícia 1 com 1 e 1, perícia 2 com 2 e 1, perícia 3 com 1 e 0; craft
+  interrompido não conta; `/compra chances`). Mutação conferida: contar ponto com `>=` reprova o cenário.

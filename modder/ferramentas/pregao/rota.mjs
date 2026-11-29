@@ -10,13 +10,22 @@ import { calcular, comDesconto, lerDesconto, DESCONTO_VENDEDOR, aprendeTxt } fro
 const JANELA_AUCTIONATOR = 21600; // segundos: a exportacao do Auctionator so vale ate 6 horas (como no crafts.mjs)
 const TOLERANCIA = 1e-9;
 const MAX_PASSOS = 20;
-const USO = 'uso: node rota.mjs --de 186 --ate 225 [--sem "A,B"] [--so "A,B"] [--conheco "A,B"] [--todos-padroes] [--desconto-vendedor 10] [--lua | --addon <RotaCrafts.lua>] [--profissao <nome>]';
+const USO = 'uso: node rota.mjs --de 186 --ate 225 [--confianca 0.9] [--sem "A,B"] [--so "A,B"] [--conheco "A,B"] [--todos-padroes] [--desconto-vendedor 10] [--lua | --addon <RotaCrafts.lua>] [--profissao <nome>]';
 
 const chave = (id) => String(id);
 const minusc = (s) => String(s).toLowerCase();
 
 // Reagentes validos de uma receita: id diferente de 0 e quantidade maior que 0.
 const reagentesDe = (r) => r.reagentes.filter((g) => Number(g.id) !== 0 && g.qtd > 0);
+
+// Crafts que resolvem um ponto com a confianca q (secao 6.6, decisao do dono em 2026-11-28: "Pelo custo com 90% de
+// confianca"): o menor n com 1 - (1 - c)^n >= q, dividido pelos pontos por craft; laranja (c = 1) da 1. Serve so para
+// escolher a receita; as quantidades seguem pela media (1 / (c x pontos)), como o planejador do CompraForever.
+export function craftsConfianca(c, pontos, q) {
+  if (!(c > 0) || !(pontos > 0)) return Infinity;
+  if (c >= 1) return 1 / pontos;
+  return Math.max(1, Math.ceil(Math.log(1 - q) / Math.log(1 - c) - 1e-9)) / pontos;
+}
 
 // Chance de subir a pericia s com uma craft da receita (mesma regra do crafts.mjs).
 function chanceEm(r, s) {
@@ -87,6 +96,9 @@ export function calcularRota(receitas, precos, opcoes) {
   // custoPonto (secao 10.3): funcao (r, l, e) => custo do ponto, para o legado.mjs pesar o tempo de cada craft e nao
   // premiar lucro de vendedor com craft a mais. Sem ela, o custo do ponto no pior caso, como sempre.
   const custoPonto = typeof opcoes.custoPonto === 'function' ? opcoes.custoPonto : null;
+  // confianca (secao 6.6): com um numero entre 0 e 1, o custo do ponto que decide a receita usa os crafts que resolvem
+  // o ponto com essa confianca, e nao a media; sem ela (null), a media, como antes.
+  const confianca = typeof opcoes.confianca === 'number' && opcoes.confianca > 0 && opcoes.confianca < 1 ? opcoes.confianca : null;
 
   // Constantes por receita: calcular() nao depende da pericia para custo, venda, leilao, limite e aprende.
   // opcoes.linhas (as linhas de um calcular() ja feito) poupa a conta quando a rota roda muitas vezes.
@@ -110,7 +122,8 @@ export function calcularRota(receitas, precos, opcoes) {
       if (!(c > 0)) return;
       const e = 1 / (c * r.pontos);
       if (l.ate !== null && n[i] + e > l.ate) return;
-      cands.push({ i, e, k: custoPonto ? custoPonto(r, l, e) : (l.custo - l.vendaNpc) * e });
+      const eK = confianca ? craftsConfianca(c, r.pontos, confianca) : e;
+      cands.push({ i, e, k: custoPonto ? custoPonto(r, l, eK) : (l.custo - l.vendaNpc) * eK });
     });
     if (cands.length === 0) {
       parou = { pericia: s, motivo: 'sem receita' };
@@ -285,7 +298,7 @@ export function escolherRota(receitas, precos, opcoes) {
 
   const rodar = (aceitos) => {
     const sem = [...semBase, ...fora, ...compraveis.filter((n) => !aceitos.has(n))];
-    const rota = calcularRota(receitas, precos, { de, ate, agora, sem, so: opcoes.so ?? null, linhas, semMagias: opcoes.semMagias, custoPonto: opcoes.custoPonto });
+    const rota = calcularRota(receitas, precos, { de, ate, agora, sem, so: opcoes.so ?? null, linhas, semMagias: opcoes.semMagias, custoPonto: opcoes.custoPonto, confianca: opcoes.confianca });
     return { rota, nota: avaliar(rota, sit) };
   };
 
@@ -307,7 +320,7 @@ export function escolherRota(receitas, precos, opcoes) {
 
   // A mesma rota supondo todos os padroes na mao: o que ela usa e nao esta a venda e o que vale
   // esperar no leilao.
-  const livre = calcularRota(receitas, precos, { de, ate, agora, sem: [...semBase], so: opcoes.so ?? null, linhas, semMagias: opcoes.semMagias, custoPonto: opcoes.custoPonto });
+  const livre = calcularRota(receitas, precos, { de, ate, agora, sem: [...semBase], so: opcoes.so ?? null, linhas, semMagias: opcoes.semMagias, custoPonto: opcoes.custoPonto, confianca: opcoes.confianca });
   const esperar = [];
   for (const p of livre.passos) {
     const s = sit.get(p.magia);
@@ -734,7 +747,7 @@ const nomesDe = (v) => v.split(',').map((s) => s.trim());
 
 // Le --de, --ate, --sem, --so e --lua. Devolve { erro } se faltar ou vier errado.
 function lerOpcoes(argv) {
-  const op = { de: null, ate: null, sem: [], so: null, lua: false, conheco: [], todosPadroes: false, addon: null, desconto: DESCONTO_VENDEDOR, profissao: null };
+  const op = { de: null, ate: null, sem: [], so: null, lua: false, conheco: [], todosPadroes: false, addon: null, desconto: DESCONTO_VENDEDOR, profissao: null, confianca: 0.9 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--lua') {
@@ -757,6 +770,10 @@ function lerOpcoes(argv) {
       const v = argv[++i];
       if (v === undefined) return { erro: '--addon pede o caminho do RotaCrafts.lua' };
       op.addon = v;
+    } else if (a === '--confianca') {
+      const v = Number(argv[++i]);
+      if (!(v >= 0 && v < 1)) return { erro: '--confianca pede um numero de 0 a 0.99 (0 = escolher pela media)' };
+      op.confianca = v > 0 ? v : null;
     } else if (a === '--de' || a === '--ate') {
       const v = argv[++i];
       if (v === undefined || !/^\d+$/.test(v)) return { erro: `${a} pede um numero inteiro` };
@@ -794,7 +811,7 @@ async function linhaDeComando(argv) {
     console.error(`${op.erro}\n${USO}`);
     process.exit(2);
   }
-  // Desconto de reputacao no vendedor (secao 6.4): vale para a compra de itens e padroes de vendedor.
+  // Desconto de reputacao no vendedor (secao 6.6): vale para a compra de itens e padroes de vendedor.
   // --profissao (secao 10): o arquivo da profissao; sem ele, o receitas-lw.json da rota do J.
   if (op.profissao && op.addon) {
     console.error('--addon so vale para a rota do J (Leatherworking, sem --profissao)');
@@ -823,7 +840,7 @@ async function linhaDeComando(argv) {
     ? `${sv.ids.size} from the game${sv.em ? ` (${dataHora(sv.em)})` : ''}${op.conheco.length ? ` + ${op.conheco.length} by hand` : ''}`
     : op.conheco.length ? `${op.conheco.length} by hand` : 'none recorded';
 
-  const base = { de: op.de, ate: op.ate, agora, sem: op.sem, so: op.so };
+  const base = { de: op.de, ate: op.ate, agora, sem: op.sem, so: op.so, confianca: op.confianca };
   const res = op.todosPadroes ? calcularRota(receitas, precos, base) : escolherRota(receitas, precos, { ...base, conhecidas });
   const epoch = precos.auctionator ? precos.auctionator.em : precos.publico?.foto;
   const quando = epoch == null ? 'sem data' : dataHora(epoch);

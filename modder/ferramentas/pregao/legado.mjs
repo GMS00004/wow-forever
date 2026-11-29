@@ -6,7 +6,7 @@
 import { pathToFileURL } from 'node:url';
 import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { ARQ_PRECOS, DADOS, lerJson, moeda, arqReceitas, acharProfissao, PROFISSOES, faccao } from './comum.mjs';
+import { ARQ_PRECOS, DADOS, lerJson, moeda, arqReceitas, acharProfissao, PROFISSOES, faccao, tabela } from './comum.mjs';
 import { calcular, comDesconto, lerDesconto, aprendeTxt } from './crafts.mjs';
 import { escolherRota } from './rota.mjs';
 import { carregarNaowh } from './naowh.mjs';
@@ -18,7 +18,7 @@ const APPRENTICE_CAP = 75;        // teto do Apprentice; o Journeyman vai a 150
 const FAIXAS = [50, 75, 100, 125, 150, 175, 200, 250, 275];
 // Custo de um craft na escolha da rota e do fabricar (secao 10.3), em cobre. So pesa na escolha; os totais sao so ouro.
 export const TEMPO_CRAFT = 10;
-const USO = 'uso: node legado.mjs [--ate 150] [--marcos "150"] [--treino-ate 200] [--de "Enchanting=37"] [--feito "Leatherworking=150"] [--profissoes "alchemy,tailoring"] [--desconto-vendedor 0] [--tempo-craft 10] [--relatorio <arq.md>] [--sem-faixas] [--sem-credito] [--rotas <arq.json>]';
+const USO = 'uso: node legado.mjs [--confianca 0.9] [--ate 150] [--marcos "150"] [--treino-ate 200] [--de "Enchanting=37"] [--feito "Leatherworking=150"] [--profissoes "alchemy,tailoring"] [--desconto-vendedor 0] [--tempo-craft 10] [--relatorio <arq.md>] [--sem-faixas] [--sem-credito] [--rotas <arq.json>]';
 
 const chave = (id) => String(id);
 const reagentesDe = (r) => r.reagentes.filter((g) => Number(g.id) !== 0 && g.qtd > 0);
@@ -498,16 +498,18 @@ const melhorQue = (a, b) => a.chegou > b.chegou || (a.chegou === b.chegou && a.v
 
 // Uma avaliacao com os precos de leilao ajustados (ajuste, ou null para o minimo): rota, balanco e a busca de
 // ferramentas (tira as receitas de uma ferramenta se a rota ainda chega e a nota melhora).
-function avaliarCom(receitas, precos, linhas, { de, ate, agora, tempo, ajuste, treinoAte = null, credito = true }) {
+function avaliarCom(receitas, precos, linhas, { de, ate, agora, tempo, ajuste, treinoAte = null, credito = true, confianca = null, semRecarga = null }) {
   const custos = custosComTempo(receitas, precos, { agora, tempo, ajuste });
   const custoPonto = custoPontoLegado(custos);
   const rodar = (semMagias) => {
-    const escolhida = escolherRota(receitas, precos, { de, ate, agora, sem: [], so: null, conhecidas: new Set(), semMagias, custoPonto });
+    const escolhida = escolherRota(receitas, precos, { de, ate, agora, sem: [], so: null, conhecidas: new Set(), semMagias, custoPonto, confianca });
     const rota = credito ? creditarIntermediarios(receitas, escolhida, custos) : escolhida;
     return { rota, bal: balanco(receitas, precos, rota, linhas, { agora, custos }), semMagias, custos };
   };
   // Receita que pede objeto de acampamento sem preco em lugar nenhum fica fora desde o comeco.
   const semPrecoObjeto = new Set();
+  // Receita com recarga (secao 10.12) fica fora: a rota supoe craftar quantas vezes quiser.
+  if (semRecarga) for (const m of semRecarga) semPrecoObjeto.add(m);
   for (const r of receitas.receitas) {
     if (r.foco?.acampamento && !r.foco.itens.some((id) => custos.fonte(id).m !== null)) semPrecoObjeto.add(r.magia);
     // treinoAte (secao 10.6): receita de treinador que se aprende acima disso fica fora (o Expert do Forever pode nao
@@ -544,9 +546,9 @@ const assinatura = (rota) => rota.passos.map((p) => `${p.magia}x${p.crafts}`).jo
 // ponto do legado, e o balanco. A rota escolhe pelo preco minimo e a compra anda no livro de ofertas; entao a conta se
 // refaz com cada item pelo preco medio da quantidade que a rota anterior comprou, ate a rota repetir (no maximo 4
 // vezes), e vale a de melhor nota. tempo: custo de um craft, em cobre. Funcao pura.
-export function avaliarProfissao(receitas, precos, { de, ate, agora, tempo = TEMPO_CRAFT, treinoAte = null, credito = true }) {
+export function avaliarProfissao(receitas, precos, { de, ate, agora, tempo = TEMPO_CRAFT, treinoAte = null, credito = true, confianca = null, semRecarga = null }) {
   const { linhas } = calcular(receitas, precos, { pericia: de, agora });
-  const base = { de, ate, agora, tempo, treinoAte, credito };
+  const base = { de, ate, agora, tempo, treinoAte, credito, confianca, semRecarga };
   let atual = avaliarCom(receitas, precos, linhas, { ...base, ajuste: null });
   let melhor = atual;
   let voltas = 0;
@@ -701,6 +703,22 @@ function secaoMarkdown(nome, a, faixas, jaFeito, receitas) {
   return L;
 }
 
+// Receitas com recarga pela tabela SpellCooldowns do cliente (secao 10.12): magia -> ms (RecoveryTime ou
+// CategoryRecoveryTime, o maior). Sem a tabela, null e um aviso: a rota fica como antes.
+async function receitasComRecarga() {
+  try {
+    const m = new Map();
+    for (const r of await tabela('SpellCooldowns')) {
+      const ms = Math.max(Number(r.RecoveryTime) || 0, Number(r.CategoryRecoveryTime) || 0);
+      if (ms > 0) m.set(Number(r.SpellID), ms);
+    }
+    return m;
+  } catch (e) {
+    console.error(`aviso: sem a tabela SpellCooldowns (${e.message}); receita com recarga pode entrar na rota`);
+    return null;
+  }
+}
+
 function avisosFixos(precos) {
   return [
     'Avisos:',
@@ -720,7 +738,7 @@ function avisosFixos(precos) {
 // ---------- linha de comando ----------
 
 function lerOpcoes(argv) {
-  const op = { ate: 150, de: {}, profissoes: Object.keys(PROFISSOES), desconto: 0, relatorio: null, faixas: true, tempo: TEMPO_CRAFT, treinoAte: null, marcos: [], feito: { leatherworking: 150 }, credito: true, rotas: null };
+  const op = { ate: 150, de: {}, profissoes: Object.keys(PROFISSOES), desconto: 0, relatorio: null, faixas: true, tempo: TEMPO_CRAFT, treinoAte: null, marcos: [], feito: { leatherworking: 150 }, credito: true, rotas: null, confianca: 0.9 };
   const pares = (v, nome) => {
     const out = {};
     for (const par of v.split(',')) {
@@ -772,6 +790,10 @@ function lerOpcoes(argv) {
       op.faixas = false;
     } else if (a === '--sem-credito') {
       op.credito = false;
+    } else if (a === '--confianca') {
+      const v = Number(argv[++i]);
+      if (!(v >= 0 && v < 1)) return { erro: '--confianca pede um numero de 0 a 0.99 (0 = escolher pela media)' };
+      op.confianca = v > 0 ? v : null;
     } else if (a === '--rotas') {
       op.rotas = argv[++i];
       if (!op.rotas) return { erro: '--rotas pede um caminho' };
@@ -793,9 +815,9 @@ const somaTotais = (lista) => {
 
 // Trechos entre os marcos (secao 10.6): de 1 ao primeiro marco, de um marco ao seguinte e do ultimo ao ate. Cada um com
 // a avaliacao e, com faixas, o custo a partir de outras pericias. Devolve [{ a, faixas }]. Funcao pura.
-export function avaliarTrechos(receitas, precos, { de, ate, marcos = [], agora, tempo = TEMPO_CRAFT, treinoAte = null, faixas = true, credito = true }) {
+export function avaliarTrechos(receitas, precos, { de, ate, marcos = [], agora, tempo = TEMPO_CRAFT, treinoAte = null, faixas = true, credito = true, confianca = null, semRecarga = null }) {
   const pontos = [de, ...marcos.filter((m) => m > de && m < ate), ate];
-  const base = { agora, tempo, treinoAte, credito };
+  const base = { agora, tempo, treinoAte, credito, confianca, semRecarga };
   const segs = [];
   for (let i = 0; i + 1 < pontos.length; i++) {
     const a = avaliarProfissao(receitas, precos, { ...base, de: pontos[i], ate: pontos[i + 1] });
@@ -903,6 +925,8 @@ async function linhaDeComando(argv) {
   const naowh = await carregarNaowh();
   const ilimitados = naowh?.reagentesIlimitados ?? null;
   const precos = precosBase;
+  const recargas = await receitasComRecarga();
+  const foraPorRecarga = [];
   const resultados = [];
   for (const slug of op.profissoes) {
     let receitas;
@@ -918,7 +942,9 @@ async function linhaDeComando(argv) {
     const de = op.de[slug] ?? 1;
     if (de >= op.ate) continue;
     const pr = precosParaLegado(precosBase, receitas, ilimitados);
-    const segs = avaliarTrechos(receitas, pr, { de, ate: op.ate, marcos: op.marcos, agora, tempo: op.tempo, treinoAte: op.treinoAte, faixas: op.faixas, credito: op.credito })
+    const semRecarga = new Set(receitas.receitas.filter((r) => recargas?.has(r.magia)).map((r) => r.magia));
+    for (const r of receitas.receitas) if (semRecarga.has(r.magia)) foraPorRecarga.push(`${r.nome} (${PROFISSOES[slug].nome}, ${Math.round(recargas.get(r.magia) / 3600000)} h)`);
+    const segs = avaliarTrechos(receitas, pr, { de, ate: op.ate, marcos: op.marcos, agora, tempo: op.tempo, treinoAte: op.treinoAte, faixas: op.faixas, credito: op.credito, confianca: op.confianca, semRecarga })
       .map((sg) => ({ ...sg, feito: op.feito[slug] != null && sg.a.ate <= op.feito[slug] }));
     const total = somaTotais(segs.map((s) => s.a.bal.totais));
     resultados.push({ slug, nome: PROFISSOES[slug].nome, segs, total, receitas, build: receitas.build, naowh: receitas.naowh?.versao ?? null });
@@ -937,7 +963,7 @@ async function linhaDeComando(argv) {
 
   // Resumo no terminal.
   const larg = [17, 8, 7, 13, 13, 13, 13, 13];
-  const out = [`LEGADO - custo ate ${op.ate}${op.marcos.length ? ` (marcos ${op.marcos.join(', ')})` : ''}, comprando tudo | ${precos.fonteLeilao?.tipo === 'full' ? 'full do CompraForever' : 'foto publica'} ${precos.publico?.foto ? dataHora(precos.publico.foto) : 'sem data'} | desconto de vendedor ${op.desconto}% | tempo ${op.tempo}c por craft${op.treinoAte !== null ? ` | treinador so ate ${op.treinoAte}` : ''}`];
+  const out = [`LEGADO - custo ate ${op.ate}${op.marcos.length ? ` (marcos ${op.marcos.join(', ')})` : ''}, comprando tudo | ${precos.fonteLeilao?.tipo === 'full' ? 'full do CompraForever' : 'foto publica'} ${precos.publico?.foto ? dataHora(precos.publico.foto) : 'sem data'} | desconto de vendedor ${op.desconto}% | tempo ${op.tempo}c por craft | escolha ${op.confianca ? `com ${Math.round(op.confianca * 100)}% de confianca` : 'pela media'}${op.treinoAte !== null ? ` | treinador so ate ${op.treinoAte}` : ''}`];
   out.push(linhaTab(['profissao', 'faixa', 'crafts', 'compra', 'volta vend.', 'liq. vend.', 'teto leilao', 'liq. leilao'], larg));
   for (const r of resultados) {
     for (const s of r.segs) out.push(linhaTab(linhaSeg(r, s), larg));
@@ -959,7 +985,7 @@ async function linhaDeComando(argv) {
       Object.assign(itens, ex.itens);
     }
     const fonte = precos.fonteLeilao?.tipo === 'full' ? { tipo: 'full', em: precos.fonteLeilao.em, n: precos.fonteLeilao.n } : { tipo: 'publica', em: precos.publico?.foto ?? null };
-    const json = { esquema: 1, build: resultados[0]?.build ?? null, geradoEm: agora, fonte, tempo: op.tempo, credito: op.credito, treinoAte: op.treinoAte, ate: op.ate, marcos: op.marcos, itens, profs };
+    const json = { esquema: 1, build: resultados[0]?.build ?? null, geradoEm: agora, fonte, tempo: op.tempo, credito: op.credito, treinoAte: op.treinoAte, confianca: op.confianca, ate: op.ate, marcos: op.marcos, itens, profs };
     await mkdir(path.dirname(path.resolve(op.rotas)), { recursive: true });
     await writeFile(op.rotas, JSON.stringify(json));
     out.push(`rotas: ${op.rotas} profs=${Object.keys(profs).length}`);
@@ -991,7 +1017,8 @@ async function linhaDeComando(argv) {
   if (temFeito) L.push(md8(linhaTotal('Todas, sem o ja feito', '', pendentes)));
   L.push('');
   for (const r of resultados) for (const s of r.segs) L.push(...secaoMarkdown(r.nome, s.a, s.faixas, s.feito, r.receitas));
-  L.push(...avisosFixos(precos), '');
+  L.push(...avisosFixos(precos));
+  L.push(`10. Receita com recarga fica fora da rota (tabela SpellCooldowns do cliente)${foraPorRecarga.length ? `: ${foraPorRecarga.join('; ')}` : ': nenhuma nas profissoes desta conta'}.`, '');
 
   const arq = op.relatorio || path.join(DADOS, 'relatorios', `legado-${op.ate}-${dataHora(agora).replace(/[: ]/g, '').replace(/^(\d{4})-(\d{2})-(\d{2})(\d{4})$/, '$1-$2-$3-$4')}.md`);
   await mkdir(path.dirname(arq), { recursive: true });
