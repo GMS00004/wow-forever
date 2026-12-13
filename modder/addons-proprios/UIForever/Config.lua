@@ -635,3 +635,27 @@ UIForeverConfig.retrato = true
 -- poder ser convidado de novo. largura: do botao, em unidades da UI.
 -- Desligar: ligado = false e /reload.
 UIForeverConfig.convite = { ligado = true, som = true, repetirDepois = 60, largura = 180 }
+
+-- 13. Skada: duas janelas lado a lado (0.9.0, dono, 2026-12-12: "uma tela de DPS por luta
+-- que reseta toda a luta" e "outra com DPS geral por sessao que reseta a cada instancia,
+-- quando eu quiser; uma do lado da outra, no tamanho da barra da Blizzard"). Na primeira
+-- entrada de cada personagem depois da `versao` abaixo, o UIForever deixa a janela do Skada
+-- que ja existe no segmento Atual (modo Damage, que ja traz a coluna de DPS) e cria uma
+-- segunda, chamada Total, no segmento Total. As duas ficam no canto inferior direito, a de
+-- Total onde esta a janela nativa do medidor da Blizzard e a de Atual logo a esquerda dela,
+-- com a largura e a altura da nativa (lidas dela no login; se nao der para ler, vale a
+-- `reserva`, medida no print do dono em 2026-12-12, em fracao da tela). Depois disso o
+-- UIForever nao mexe mais nelas: arraste e redimensione a vontade. Para montar de novo,
+-- suba `versao`.
+-- resetarNaInstancia: liga "Reset on entering instance" do Skada (zera ao entrar numa
+-- instancia; no mundo aberto so com /skada reset ou o botao de reset da janela).
+-- A janela nativa continua visivel ate o dono esconde-la no Edit Mode (Damage Meter,
+-- Visibility, Hidden). Desligar: ligado = false; para tirar o que ja foi feito, apague a
+-- janela Total nas opcoes do Skada (/skada config) e desligue o reset por instancia la.
+UIForeverConfig.skadaJanelas = {
+  ligado = true,
+  versao = 1,
+  resetarNaInstancia = true,
+  espaco = 2,                  -- unidades da UI entre as duas janelas
+  reserva = { largura = 0.1012, altura = 0.1689, topo = 0.731 }, -- fracoes da tela; altura com o titulo
+}

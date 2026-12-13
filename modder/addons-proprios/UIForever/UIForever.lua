@@ -1677,6 +1677,135 @@ local function registrarTagElite()
 end
 
 ---------------------------------------------------------------------------
+-- 18. Skada: duas janelas lado a lado (0.9.0, pedido do dono em 2026-12-12)
+---------------------------------------------------------------------------
+-- Uma janela no segmento Atual (zera a cada luta) e outra, Total, no segmento Total (zera ao
+-- entrar numa instancia, ou quando o dono mandar), as duas no modo Damage, que ja traz o DPS,
+-- no canto inferior direito e no tamanho da janela nativa do medidor da Blizzard. Roda uma vez
+-- por personagem e por `cfg.skadaJanelas.versao`; depois o dono arrasta como quiser.
+-- So usa o que o Skada expoe (Skada:GetWindows, CreateWindow, RestoreView, o db de cada janela e
+-- o LibWindow que ele mesmo usa) e so mexe em posicao, tamanho e segmento: nenhum valor de
+-- combate e lido aqui.
+local skadaTentativas = 0
+
+-- Largura, altura (com o titulo), esquerda e topo da janela nativa, em unidades do UIParent
+-- (o topo conta a partir de baixo, como o GetRect). Se nao der para ler, vale a reserva em
+-- fracao da tela.
+local function medidaDaNativa()
+  local W, H = UIParent:GetWidth(), UIParent:GetHeight()
+  local reserva = (cfg.skadaJanelas and cfg.skadaJanelas.reserva) or {}
+  local largura = (reserva.largura or 0.1012) * W
+  local altura = (reserva.altura or 0.1689) * H
+  local topo = H - (reserva.topo or 0.731) * H
+  local esquerda = W - largura
+  local origem = "reserva"
+  local alvo = _G.DamageMeterSessionWindow1 or _G.DamageMeter
+  if alvo and alvo.GetRect then
+    local ok, l, b, w, h = pcall(alvo.GetRect, alvo)
+    if ok and type(l) == "number" and type(b) == "number" and type(w) == "number" and type(h) == "number" then
+      local esc = (alvo:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+      l, b, w, h = l * esc, b * esc, w * esc, h * esc
+      if w >= 120 and w <= W * 0.5 and h >= 80 and h <= H * 0.6 then
+        largura, altura, esquerda, topo = w, h, l, b + h
+        origem = "nativa"
+      end
+    end
+  end
+  return largura, altura, esquerda, topo, origem
+end
+
+local function nomeDoModoDano()
+  local AL = LibStub and LibStub("AceLocale-3.0", true)
+  if AL then
+    local ok, loc = pcall(AL.GetLocale, AL, "Skada", true)
+    if ok and type(loc) == "table" and loc["Damage"] then return loc["Damage"] end
+  end
+  return "Damage"
+end
+
+-- esquerda e topoFrame em unidades do UIParent; o titulo do Skada fica ACIMA do quadro, entao
+-- o quadro comeca um titulo abaixo do topo da janela nativa
+local function colocarJanelaSkada(win, esquerda, topoFrame, largura, alturaFundo)
+  local db = win.db
+  db.point = "TOPLEFT"
+  db.x = esquerda
+  db.y = topoFrame - UIParent:GetHeight()
+  db.barwidth = largura
+  db.background = db.background or {}
+  db.background.height = alturaFundo
+  local lib = LibStub and LibStub("LibWindow-1.1", true)
+  if lib and lib.RestorePosition and win.bargroup then pcall(lib.RestorePosition, win.bargroup) end
+  if win.display and win.display.ApplySettings then pcall(win.display.ApplySettings, win.display, win) end
+end
+
+local function mostrarSegmentoSkada(S, win, segmento)
+  local modo = nomeDoModoDano()
+  win.db.set = segmento
+  win.db.mode = modo
+  pcall(S.RestoreView, S, win, segmento, modo)
+end
+
+local function montarSkada()
+  local c = cfg.skadaJanelas
+  if not (c and c.ligado) then return end
+  if (UIForeverCharDB.skada or 0) >= (c.versao or 1) then return end
+  local S = _G.Skada
+  if not (S and S.GetWindows and S.CreateWindow and S.RestoreView) then
+    registrar("skada: ausente, janelas nao montadas")
+    return
+  end
+  local janelas = S:GetWindows()
+  if type(janelas) ~= "table" or #janelas == 0 then
+    skadaTentativas = skadaTentativas + 1
+    if skadaTentativas <= 3 then
+      depois(3, function()
+        local ok, erro = pcall(montarSkada)
+        if not ok then registrar("erro nas janelas do Skada: " .. tostring(erro)) end
+      end)
+    else
+      registrar("skada: nenhuma janela depois de 3 tentativas")
+    end
+    return
+  end
+
+  local atual, total
+  for _, w in ipairs(janelas) do
+    if w.db and w.db.name == "Total" then
+      total = w
+    elseif not atual then
+      atual = w
+    end
+  end
+  if not atual then registrar("skada: sem janela para o segmento Atual"); return end
+  if not total then
+    local okC, novo = pcall(S.CreateWindow, S, "Total", nil, "bar")
+    if not (okC and type(novo) == "table") then
+      registrar("skada: nao criou a janela Total: " .. tostring(novo))
+      return
+    end
+    total = novo
+  end
+
+  local largura, altura, esquerda, topo, origem = medidaDaNativa()
+  local gap = c.espaco or 2
+  local tituloTotal = (total.db.title and total.db.title.height) or 30
+  local tituloAtual = (atual.db.title and atual.db.title.height) or 30
+  colocarJanelaSkada(total, esquerda, topo - tituloTotal, largura, math.max(40, altura - tituloTotal))
+  colocarJanelaSkada(atual, esquerda - largura - gap, topo - tituloAtual, largura, math.max(40, altura - tituloAtual))
+  mostrarSegmentoSkada(S, atual, "current")
+  mostrarSegmentoSkada(S, total, "total")
+
+  if c.resetarNaInstancia and S.db and S.db.profile then
+    S.db.profile.reset = S.db.profile.reset or {}
+    S.db.profile.reset.instance = 2
+  end
+
+  UIForeverCharDB.skada = c.versao or 1
+  registrar(string.format("skada: janelas Atual e Total montadas (%.0fx%.0f, tamanho da %s)", largura, altura, origem))
+  msg("Skada: janela Atual (por luta) e janela Total (zera ao entrar em instancia; /skada reset zera na hora).")
+end
+
+---------------------------------------------------------------------------
 -- Eventos
 ---------------------------------------------------------------------------
 
@@ -1759,6 +1888,8 @@ f:SetScript("OnEvent", function(_, evento, arg1)
       if not okR then registrar("erro no rxp: " .. tostring(erroR)) end
       local okC, erroC = pcall(instalarConvite)
       if not okC then registrar("erro no botao de convite: " .. tostring(erroC)) end
+      local okS, erroS = pcall(montarSkada)
+      if not okS then registrar("erro nas janelas do Skada: " .. tostring(erroS)) end
       if (UIForeverCharDB.resumo or 0) > 0 then
         msg("layout do ElvUI aplicado (" .. UIForeverCharDB.resumo .. " ajustes).")
         UIForeverCharDB.resumo = 0
