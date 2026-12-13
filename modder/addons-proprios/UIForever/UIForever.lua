@@ -585,41 +585,6 @@ local function quemEstaAqui()
     local q = _G[nome]
     linhas[#linhas + 1] = nome .. ": " .. (q and descreverQuadro(q) or "nao existe")
   end
-  -- quadros mostrados que cobrem a janela Total do Skada (titulo incluido): o que aparece por
-  -- tras do titulo dela (visto no jogo em 2026-12-13: uma fileira de icones de habilidade)
-  local alvo = _G.SkadaBarWindowTotal
-  if alvo and alvo.GetRect then
-    local okR, l, b, w, h = pcall(alvo.GetRect, alvo)
-    if okR and l then
-      local esc = alvo:GetEffectiveScale() or 1
-      local L, B, R, T = l * esc, b * esc, (l + w) * esc, (b + h + 34) * esc
-      local achados, vistos, n = {}, {}, 0
-      local q = EnumerateFrames()
-      while q and n < 6000 do
-        n = n + 1
-        if q ~= alvo and q.IsShown and q.GetRect then
-          local ok1, mostrado = pcall(q.IsShown, q)
-          if ok1 and mostrado then
-            local ok2, ql, qb, qw, qh = pcall(q.GetRect, q)
-            if ok2 and ql and qw and qw > 0 and qh and qh > 0 then
-              local qe = q:GetEffectiveScale() or 1
-              local ql2, qb2, qr2, qt2 = ql * qe, qb * qe, (ql + qw) * qe, (qb + qh) * qe
-              if ql2 < R and qr2 > L and qb2 < T and qt2 > B and (qr2 - ql2) < (R - L) * 1.6 then
-                local nome = descreverQuadro(q)
-                if not vistos[nome] and not string.find(nome, "^Skada", 1) then
-                  vistos[nome] = true
-                  achados[#achados + 1] = nome
-                end
-              end
-            end
-          end
-        end
-        q = EnumerateFrames(q)
-      end
-      linhas[#linhas + 1] = "sobre a janela Total: " .. #achados .. " quadro(s) mostrado(s)"
-      for i = 1, math.min(#achados, 14) do linhas[#linhas + 1] = "  " .. achados[i] end
-    end
-  end
   for _, l in ipairs(linhas) do
     msg(l)
     registrar("quem: " .. l)
@@ -1772,483 +1737,296 @@ local function registrarTagElite()
 end
 
 ---------------------------------------------------------------------------
--- 18. Skada: duas janelas lado a lado (0.9.0, pedido do dono em 2026-12-12)
+-- 18. Medidor de dano nativo em duas janelas (0.13.0, pedido do dono em 2026-12-13)
 ---------------------------------------------------------------------------
--- Uma janela no segmento Atual (zera a cada luta) e outra, Total, no segmento Total (zera ao
--- entrar numa instancia, ou quando o dono mandar), as duas no modo Damage, que ja traz o DPS,
--- no canto inferior direito e no tamanho da janela nativa do medidor da Blizzard. Roda uma vez
--- por personagem e por `cfg.skadaJanelas.versao`; depois o dono arrasta como quiser.
--- So usa o que o Skada expoe (Skada:GetWindows, CreateWindow, RestoreView, o db de cada janela e
--- o LibWindow que ele mesmo usa) e so mexe em posicao, tamanho e segmento: nenhum valor de
--- combate e lido aqui.
-local skadaTentativas = 0
+-- "Configurar duas barras da Blizzard de DPS, uma do lado da outra", no lugar do Skada: a da
+-- esquerda no segmento Current (a luta) e a da direita no Overall (ate o reset), as duas em DPS,
+-- que no formato Compact do Edit Mode escreve "DPS (dano total)".
+-- O addon nunca chama os metodos do medidor nem escreve nas janelas dele: um campo escrito por
+-- addon contamina o codigo da Blizzard, que em combate trabalha com valores secretos e daria
+-- erro. Em vez disso, no logout (ou no /reload), uma vez por personagem e por `versao`, grava o
+-- que o proprio jogo guarda: tipo e segmento de cada janela (DamageMeterPerCharacterSettings) e o
+-- lugar e o tamanho da segunda (o cache de posicao de quadros do motor, pelo nome do quadro). No
+-- carregamento seguinte a Blizzard monta as duas sozinha. A cada login so se acerta a posicao do
+-- medidor, pela SetPoint do motor, que nao escreve campo nenhum.
+local medidorPendente = false
+local medidorPronto = false
 
--- Largura, altura (com o titulo), esquerda e topo da janela nativa, em unidades do UIParent
--- (o topo conta a partir de baixo, como o GetRect). Se nao der para ler, vale a reserva em
--- fracao da tela.
-local function medidaDaNativa()
-  local W, H = UIParent:GetWidth(), UIParent:GetHeight()
-  local reserva = (cfg.skadaJanelas and cfg.skadaJanelas.reserva) or {}
-  local largura = (reserva.largura or 0.1012) * W
-  local altura = (reserva.altura or 0.1689) * H
-  local topo = H - (reserva.topo or 0.731) * H
-  local esquerda = W - largura
-  local origem = "reserva"
-  local alvo = _G.DamageMeterSessionWindow1 or _G.DamageMeter
-  if alvo and alvo.GetRect then
-    local ok, l, b, w, h = pcall(alvo.GetRect, alvo)
-    if ok and type(l) == "number" and type(b) == "number" and type(w) == "number" and type(h) == "number" then
-      local esc = (alvo:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
-      l, b, w, h = l * esc, b * esc, w * esc, h * esc
-      if w >= 120 and w <= W * 0.5 and h >= 80 and h <= H * 0.6 then
-        largura, altura, esquerda, topo = w, h, l, b + h
-        origem = "nativa"
-      end
-    end
-  end
-  return largura, altura, esquerda, topo, origem
+local function lugarEditMode(dm)
+  local info = dm.systemInfo and dm.systemInfo.anchorInfo
+  if type(info) ~= "table" then return nil end
+  return string.format("%s %s %.0f %.0f", tostring(info.point), tostring(info.relativePoint), info.offsetX or 0, info.offsetY or 0)
 end
 
-local function nomeDoModoDano()
-  local AL = LibStub and LibStub("AceLocale-3.0", true)
-  if AL then
-    local ok, loc = pcall(AL.GetLocale, AL, "Skada", true)
-    if ok and type(loc) == "table" and loc["Damage"] then return loc["Damage"] end
-  end
-  return "Damage"
+-- O dono moveu o medidor pelo Edit Mode desde a primeira vez? Entao vale o lugar dele.
+local function medidorMovido(dm)
+  local lugar = lugarEditMode(dm)
+  if not lugar then return false end
+  if not UIForeverCharDB.medidorEditMode then UIForeverCharDB.medidorEditMode = lugar end
+  return UIForeverCharDB.medidorEditMode ~= lugar
 end
 
-local function acharModoSkada(S, nome)
-  local ok, lista = pcall(S.GetModes, S)
-  if not ok or type(lista) ~= "table" then return nil end
-  for _, m in ipairs(lista) do
-    if type(m) == "table" and type(m.GetName) == "function" then
-      local okN, n = pcall(m.GetName, m)
-      if okN and n == nome then return m end
-    end
-  end
-  return nil
+local function posicionarMedidor()
+  local c = cfg.medidor
+  local dm = _G.DamageMeter
+  if not (c and c.ligado and c.ponto and dm) then return end
+  if EditModeManagerFrame and EditModeManagerFrame:IsShown() then return end
+  if emCombate() then medidorPendente = true; return end
+  medidorPendente = false
+  if medidorMovido(dm) then return end
+  -- as versoes Base sao as do motor; as outras, do Edit Mode, escrevem campos no quadro
+  local soltar, prender = dm.ClearAllPointsBase or dm.ClearAllPoints, dm.SetPointBase or dm.SetPoint
+  soltar(dm)
+  prender(dm, c.ponto[1], UIParent, c.ponto[2], c.ponto[3], c.ponto[4])
 end
 
--- Modos de leitura que o UIForever registrou no Skada nesta sessao (nome -> true), e quais
--- deles trazem o dano entre parenteses (precisam de mais largura para o numero).
-local modosSkadaProprios = {}
-local modosSkadaComDano = {}
-
--- Nome do modo de cada janela: o modo proprio (secao abaixo), se foi registrado, ou o Damage.
-local function modoDaJanela(ehTotal)
-  local c = cfg.skadaJanelas or {}
-  local nome = ehTotal and c.modoTotal or c.modoAtual
-  if c.modosDps and nome and modosSkadaProprios[nome] then return nome end
-  return nomeDoModoDano()
-end
-
--- esquerda e topoFrame em unidades do UIParent; o titulo do Skada fica ACIMA do quadro, entao
--- o quadro comeca um titulo abaixo do topo da janela nativa
-local function colocarJanelaSkada(win, esquerda, topoFrame, largura, alturaFundo)
-  local db = win.db
-  db.point = "TOPLEFT"
-  db.x = esquerda
-  db.y = topoFrame - UIParent:GetHeight()
-  db.barwidth = largura
-  db.background = db.background or {}
-  db.background.height = alturaFundo
-  local lib = LibStub and LibStub("LibWindow-1.1", true)
-  if lib and lib.RestorePosition and win.bargroup then pcall(lib.RestorePosition, win.bargroup) end
-  if win.display and win.display.ApplySettings then pcall(win.display.ApplySettings, win.display, win) end
-end
-
-local function mostrarSegmentoSkada(S, win, segmento, ehTotal)
-  local modo = modoDaJanela(ehTotal)
-  win.db.set = segmento
-  win.db.mode = modo
-  pcall(S.RestoreView, S, win, segmento, modo)
-end
-
-local function montarSkada()
-  local c = cfg.skadaJanelas
-  if not (c and c.ligado) then return end
-  if (UIForeverCharDB.skada or 0) >= (c.versao or 1) then return end
-  local S = _G.Skada
-  if not (S and S.GetWindows and S.CreateWindow and S.RestoreView) then
-    registrar("skada: ausente, janelas nao montadas")
-    return
-  end
-  local janelas = S:GetWindows()
-  if type(janelas) ~= "table" or #janelas == 0 then
-    skadaTentativas = skadaTentativas + 1
-    if skadaTentativas <= 3 then
-      depois(3, function()
-        local ok, erro = pcall(montarSkada)
-        if not ok then registrar("erro nas janelas do Skada: " .. tostring(erro)) end
-      end)
-    else
-      registrar("skada: nenhuma janela depois de 3 tentativas")
-    end
-    return
-  end
-
-  local atual, total
-  for _, w in ipairs(janelas) do
-    if w.db and w.db.name == "Total" then
-      total = w
-    elseif not atual then
-      atual = w
-    end
-  end
-  if not atual then registrar("skada: sem janela para o segmento Atual"); return end
-  if not total then
-    local okC, novo = pcall(S.CreateWindow, S, "Total", nil, "bar")
-    if not (okC and type(novo) == "table") then
-      registrar("skada: nao criou a janela Total: " .. tostring(novo))
-      return
-    end
-    total = novo
-  end
-
-  local largura, altura, esquerda, topo, origem = medidaDaNativa()
-  local gap = c.espaco or 2
-  local tituloTotal = (total.db.title and total.db.title.height) or 30
-  local tituloAtual = (atual.db.title and atual.db.title.height) or 30
-  colocarJanelaSkada(total, esquerda, topo - tituloTotal, largura, math.max(40, altura - tituloTotal))
-  colocarJanelaSkada(atual, esquerda - largura - gap, topo - tituloAtual, largura, math.max(40, altura - tituloAtual))
-  mostrarSegmentoSkada(S, atual, "current", false)
-  mostrarSegmentoSkada(S, total, "total", true)
-
-  if c.resetarNaInstancia and S.db and S.db.profile then
-    S.db.profile.reset = S.db.profile.reset or {}
-    S.db.profile.reset.instance = 2
-  end
-
-  UIForeverCharDB.skada = c.versao or 1
-  registrar(string.format("skada: janelas Atual e Total montadas (%.0fx%.0f, tamanho da %s)", largura, altura, origem))
-  msg("Skada: janela Atual (por luta) e janela Total (zera ao entrar em instancia; /skada reset zera na hora).")
-end
-
--- Skada:Reset() (o /skada reset, o botao de reset da janela, o reset ao entrar em instancia e o
--- DAMAGE_METER_RESET do medidor nativo) devolve TODAS as janelas ao segmento Atual, e a Total
--- passaria a mostrar o mesmo que a Atual (visto no jogo em 2026-12-13). O gancho abaixo roda
--- depois de cada Reset e poe a Total de volta no segmento Total; a mesma funcao roda a cada
--- entrada no mundo, para corrigir uma Total que o jogo salvou como Atual.
-local function manterTotalSkada()
-  local c = cfg.skadaJanelas
-  if not (c and c.ligado) then return end
-  local S = _G.Skada
-  if not (S and S.GetWindows and S.RestoreView) then return end
-  local modo = modoDaJanela(true)
-  for _, w in ipairs(S:GetWindows()) do
-    if w.db and w.db.name == "Total" and w.selectedset ~= "total" then
-      w.db.set = "total"
-      w.db.mode = modo
-      pcall(S.RestoreView, S, w, "total", modo)
-      registrar("skada: janela Total devolvida ao segmento Total")
-    end
-  end
-end
-
-local ganchoSkada = false
-local function instalarGanchoSkada()
-  if ganchoSkada then return end
-  local c = cfg.skadaJanelas
-  if not (c and c.ligado) then return end
-  local S = _G.Skada
-  if not (S and type(S.Reset) == "function") then return end
-  ganchoSkada = true
-  hooksecurefunc(S, "Reset", function()
-    local ok, erro = pcall(manterTotalSkada)
-    if not ok then registrar("erro ao devolver a Total apos o reset: " .. tostring(erro)) end
-  end)
-end
-
--- Modos de leitura proprios (Config.lua, skadaJanelas). Usam o ModuleBase do Skada, o mesmo
--- que o modo Damage dele usa para ler o medidor nativo: os valores de combate chegam como
--- chegam ao Skada (secretos durante a luta) e so passam por string.format, como o proprio
--- Skada faz; nada aqui compara, soma ou le um valor secreto.
---   modoAtual: so o DPS (a barra enche pelo DPS);
---   modoTotal: o DPS e, entre parenteses, o dano total, no mesmo texto da barra.
-local function criarModoSkada(S, MB, dano, nome, comDano)
-  local formato = (cfg.skadaJanelas and cfg.skadaJanelas.formatoTotal) or "%s (%s)"
-  local modo = {}
-  function modo:GetName() return nome end
-  function modo:Update(win, set)
-    local opcoes = {
-      damageType = 0, -- dano causado, o mesmo do modo Damage
-      valueKey = "amountPerSecond",
-      rateKey = "totalAmount",
-      includePercent = false,
-    }
-    if comDano then opcoes.columns = { true, true, false } end
-    MB:UpdatePlayerList(win, set, opcoes)
-    if not comDano then return end
-    local dados = win.dataset
-    if type(dados) ~= "table" then return end
-    for i = 1, #dados do
-      local d = dados[i]
-      if type(d) == "table" and d.valueText1 ~= nil and d.valueText2 ~= nil then
-        local ok, texto = pcall(string.format, formato, d.valueText1, d.valueText2)
-        if ok then d.valuetext = texto else d.valuetext = d.valueText1 end
-      end
-    end
-  end
-  local meta = dano.metadata or {}
-  modo.metadata = {
-    click1 = meta.click1, click2 = meta.click2, post_tooltip = meta.post_tooltip,
-    showspots = true, icon = meta.icon,
-  }
-  S:AddMode(modo, dano.category)
-  modosSkadaProprios[nome] = true
-  modosSkadaComDano[nome] = comDano and true or nil
-  return modo
-end
-
-local function registrarModosSkada()
-  local c = cfg.skadaJanelas
-  if not (c and c.ligado and c.modosDps) then return end
-  local S = _G.Skada
-  local MB = S and S.ModuleBase
-  if not (S and S.AddMode and S.GetModes and S.NativeAPI and MB and MB.UpdatePlayerList) then
-    registrar("skada: sem AddMode/ModuleBase, modos DPS nao registrados")
-    return
-  end
-  local dano = acharModoSkada(S, nomeDoModoDano())
-  if not dano then
-    registrar("skada: modo Damage nao achado, modos DPS nao registrados")
-    return
-  end
-  for _, par in ipairs({ { c.modoAtual, false }, { c.modoTotal, true } }) do
-    local nome = par[1]
-    if type(nome) == "string" and nome ~= "" and not modosSkadaProprios[nome] then
-      if acharModoSkada(S, nome) then
-        registrar("skada: ja existe um modo chamado " .. nome .. "; o UIForever nao registrou o dele")
-      else
-        local ok, erro = pcall(criarModoSkada, S, MB, dano, nome, par[2])
-        registrar(ok and ("skada: modo " .. nome .. " registrado") or ("erro ao registrar o modo " .. nome .. ": " .. tostring(erro)))
-      end
-    end
-  end
-end
-
--- Fonte do Skada nas duas janelas (barras, titulo e cabecalho das colunas), uma vez por
--- personagem e por `estiloVersao`. As janelas que o dono criar depois ficam como ele quiser.
-local BRANCO = { r = 1, g = 1, b = 1, a = 1 }
-
-local function aplicarFonteSkada(win, c)
-  local db = win.db
-  if not db then return end
-  local e = c.estilo or {}
-  db.barfont = c.fonte
-  db.barfontflags = c.contorno or ""
-  db.columnheaderfont = c.fonte
-  db.columnheaderfontflags = c.contorno or ""
-  db.title = db.title or {}
-  db.title.font = c.fonte
-  if e.tamanhoBarra then db.barfontsize = e.tamanhoBarra end
-  if e.tamanhoTitulo then db.title.fontsize = e.tamanhoTitulo end
-  if e.alturaBarra then db.barheight = e.alturaBarra end
-  if e.escalaIcone then db.iconscale = e.escalaIcone end
-  if e.coresVivas then db.classcolormixamount = 0 end
-  if e.textoBranco then
-    db.labelcolor = { r = BRANCO.r, g = BRANCO.g, b = BRANCO.b, a = BRANCO.a }
-    db.valuetextcolor = { r = BRANCO.r, g = BRANCO.g, b = BRANCO.b, a = BRANCO.a }
-    db.textcolor = { r = BRANCO.r, g = BRANCO.g, b = BRANCO.b, a = BRANCO.a }
-  end
-  -- botoes do titulo: so os que o dono usa, para o titulo nao quebrar em duas linhas
-  if type(e.botoes) == "table" then
-    db.buttons = db.buttons or {}
-    for chave, ligado in pairs(e.botoes) do db.buttons[chave] = ligado and true or false end
-  end
-  if e.tamanhoBotao then db.buttonsize = e.tamanhoBotao end
-  if e.espacoBotao then db.buttonspacing = e.espacoBotao end
-  if e.margemBotao then db.buttonpaddingright = e.margemBotao end
-  if db.title.paddingleft then db.title.paddingleft = math.min(db.title.paddingleft, 10) end
-  if win.display and win.display.ApplySettings then pcall(win.display.ApplySettings, win.display, win) end
-end
-
-local function estiloSkada()
-  local c = cfg.skadaJanelas
-  if not (c and c.ligado) then return end
-  if (UIForeverCharDB.skadaEstilo or 0) >= (c.estiloVersao or 1) then return end
-  local S = _G.Skada
-  if not (S and S.GetWindows and S.RestoreView) then return end
-  local janelas = S:GetWindows()
-  if type(janelas) ~= "table" or #janelas == 0 then return end
-
-  local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
-  local fonteOk = c.fonte and LSM and LSM.IsValid and LSM:IsValid("font", c.fonte)
-  if not fonteOk then
-    registrar("skada: fonte " .. tostring(c.fonte) .. " nao registrada no LibSharedMedia; estilo adiado")
-    return
-  end
-
-  local atual
-  for _, w in ipairs(janelas) do
-    if not (w.db and w.db.name == "Total") and not atual then atual = w end
-  end
-  for _, w in ipairs(janelas) do
-    local ehTotal = w.db and w.db.name == "Total"
-    if ehTotal or w == atual then
-      aplicarFonteSkada(w, c)
-      local modo = modoDaJanela(ehTotal)
-      if w.db.mode ~= modo then
-        w.db.mode = modo
-        pcall(S.RestoreView, S, w, ehTotal and "total" or "current", modo)
-      end
-    end
-  end
-  if c.estilo and c.estilo.semOrdem and S.db and S.db.profile then S.db.profile.showranks = false end
-  if S.UpdateDisplay then pcall(S.UpdateDisplay, S, true) end
-  UIForeverCharDB.skadaEstilo = c.estiloVersao or 1
-  registrar("skada: fonte " .. c.fonte .. " e modos " .. modoDaJanela(false) .. " / " .. modoDaJanela(true) .. " nas duas janelas")
-end
-
--- Nome inteiro e titulo em uma linha (0.12.0, print do dono em 2026-12-13: "Hexumli..." e
--- "DPS + Damage:" quebrado em duas linhas). Em combate o Skada nao consegue medir o numero
--- (valor secreto) e da a ele quase a linha toda, deixando umas 53 unidades para o nome. Depois
--- de cada desenho, e so quando a janela mostra um modo do UIForever, a coluna do numero recebe a
--- largura fixa do Config.lua (o nome esta preso a borda esquerda dela, entao ganha o resto); o
--- titulo troca o nome do modo pelo `titulo` curto. So mexe em largura e no texto do titulo, que
--- o Skada monta com nome de modo e de segmento; o numero nao e lido nem medido.
-local function nomeDoModoProprio(win)
-  local m = win and win.selectedmode
-  if type(m) ~= "table" or type(m.GetName) ~= "function" then return nil end
-  local ok, nome = pcall(m.GetName, m)
-  if ok and modosSkadaProprios[nome] then return nome end
-  return nil
-end
-
-local function ajustarLinhasSkada(win)
-  local e = cfg.skadaJanelas and cfg.skadaJanelas.estilo
-  local nome = e and nomeDoModoProprio(win)
-  local quadro = nome and win.bargroup
-  if not (quadro and type(quadro.rows) == "table") then return end
-  local largura = modosSkadaComDano[nome] and e.larguraDpsDano or e.larguraDps
-  if not largura then return end
-  for _, linha in ipairs(quadro.rows) do
-    local numero = linha._singleText and linha.columns and linha.columns[3]
-    if numero then numero:SetWidth(largura) end
-  end
-end
-
-local function ajustarTituloSkada(win, titulo)
-  local e = cfg.skadaJanelas and cfg.skadaJanelas.estilo
-  if not (e and e.titulo) then return end
-  local botao = win and win.bargroup and win.bargroup.button
-  local fs = botao and botao.GetFontString and botao:GetFontString()
-  if not fs then return end
-  fs:SetWordWrap(false)
-  local nome = nomeDoModoProprio(win)
-  if not nome or (issecretvalue and issecretvalue(titulo)) or type(titulo) ~= "string" then return end
-  if titulo:sub(1, #nome) == nome then fs:SetText(e.titulo .. titulo:sub(#nome + 1)) end
-end
-
-local telasSkada = {} -- objetos de exibicao do Skada ja com gancho
-local function instalarLeituraSkada()
-  local c = cfg.skadaJanelas
-  if not (c and c.ligado and c.estilo) then return end
-  local S = _G.Skada
-  if not (S and S.GetWindows) then return end
-  for _, w in ipairs(S:GetWindows()) do
-    local tela = w.display
-    if type(tela) == "table" and not telasSkada[tela]
-      and type(tela.Update) == "function" and type(tela.SetTitle) == "function" then
-      telasSkada[tela] = true
-      hooksecurefunc(tela, "Update", function(_, win) pcall(ajustarLinhasSkada, win) end)
-      hooksecurefunc(tela, "SetTitle", function(_, win, titulo) pcall(ajustarTituloSkada, win, titulo) end)
-      registrar("skada: nome inteiro e titulo curto ligados")
-    end
-    pcall(ajustarLinhasSkada, w)
-    pcall(ajustarTituloSkada, w, w.metadata and w.metadata.title)
-  end
-end
-
--- Tudo do Skada no login, nesta ordem: modos proprios, janelas, estilo, gancho do reset. O
--- Skada registra os modos dele ao ligar; se o Damage ainda nao existe, tenta de novo.
-local function prepararSkada(tentativa)
-  tentativa = tentativa or 1
-  local c = cfg.skadaJanelas
-  if not (c and c.ligado) then return end
-  local S = _G.Skada
-  if c.modosDps and S and S.GetModes and not acharModoSkada(S, nomeDoModoDano()) and tentativa < 4 then
-    depois(2, function() pcall(prepararSkada, tentativa + 1) end)
-    return
-  end
-  local okM, erroM = pcall(registrarModosSkada)
-  if not okM then registrar("erro nos modos do Skada: " .. tostring(erroM)) end
-  local okS, erroS = pcall(montarSkada)
-  if not okS then registrar("erro nas janelas do Skada: " .. tostring(erroS)) end
-  local okE, erroE = pcall(estiloSkada)
-  if not okE then registrar("erro no estilo do Skada: " .. tostring(erroE)) end
-  pcall(instalarGanchoSkada)
-  local okL, erroL = pcall(instalarLeituraSkada)
-  if not okL then registrar("erro na leitura do Skada: " .. tostring(erroL)) end
-  pcall(manterTotalSkada)
-end
-
----------------------------------------------------------------------------
--- 19. Barra de swing de melee (nativa) menor e embaixo da barra do Auto Shot (0.11.0)
----------------------------------------------------------------------------
--- Pedido do dono em 2026-12-13: a barra de melee do Swing Timer nativo (Blizzard_SwingTimer,
--- SwingTimerMainHandFrame) "esta legal, mas tem que ficar menor e exatamente embaixo da barra de
--- tiro" (a do YaHT, YaHTMainFrame). O quadro e do Edit Mode (posicao, escala e tamanho vem do
--- layout; sem arrastar, o gerenciador de quadros de baixo o empilha acima das barras de acao).
--- Aqui, fora de combate, ele sai do gerenciador do mesmo jeito que o Edit Mode faz quando o dono
--- o arrasta (BreakFromFrameManager), recebe a escala de `cfg.swingMelee.escala` e se ancora no
--- meio, embaixo do quadro do YaHT, a `folga` de distancia (a linha de melee do YaHT, de 2 de
--- altura, fica logo abaixo da barra). Como e ancora e nao posicao, a barra acompanha o YaHT se o
--- dono o arrastar. Um gancho refaz isso depois de cada vez que o Edit Mode reaplica a ancora ou a
--- escala do quadro. So mexe em posicao e escala; nao le tempo nem valor de combate.
-local swingTentativas = 0
-local swingPendente = false
-local swingGancho = false
-
-local function ajustarSwingMelee()
-  local c = cfg.swingMelee
-  if not (c and c.ligado) then return end
-  local f = _G.SwingTimerMainHandFrame
-  local y = _G.YaHTMainFrame
-  if not f then return end -- sem Swing Timer nativo (so existe no Forever)
-  if not y then return false end
-  if emCombate() then swingPendente = true; return end
-  swingPendente = false
-  local escala = c.escala or 1
-  if f.GetManagedFrameContainer and f.BreakFromFrameManager and not f.ignoreFramePositionManager then
-    local okC, cont = pcall(f.GetManagedFrameContainer, f)
-    if okC and cont then pcall(f.BreakFromFrameManager, f) end
-  end
-  f:SetScale(escala)
-  f:ClearAllPoints()
-  f:SetPoint("TOP", y, "BOTTOM", 0, -((c.folga or 8) / escala))
+-- A segunda janela a esquerda do medidor, do tamanho dele, com a posicao entregue ao motor.
+local function colocarSegunda(w, dm)
+  local esquerda, topo, teto = dm:GetLeft(), dm:GetTop(), UIParent:GetTop()
+  if segredo(esquerda) or segredo(topo) or not (esquerda and topo and teto) then return false end
+  w:SetMovable(true)
+  w:ClearAllPoints()
+  w:SetSize(dm:GetSize())
+  w:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", esquerda - (cfg.medidor.espaco or 2), topo - teto)
+  w:SetUserPlaced(true)
   return true
 end
 
-local function prepararSwingMelee()
-  local c = cfg.swingMelee
-  if not (c and c.ligado) then return end
-  local f = _G.SwingTimerMainHandFrame
-  if not f then return end
-  local ok, res = pcall(ajustarSwingMelee)
-  if not ok then registrar("erro na barra de melee: " .. tostring(res)); return end
-  if res == false then
-    swingTentativas = swingTentativas + 1
-    if swingTentativas <= 3 then
-      depois(3, function() pcall(prepararSwingMelee) end)
-    else
-      registrar("swing melee: YaHTMainFrame nao existe (YaHT desligado?); barra deixada como o Edit Mode a pos")
-    end
+-- No logout: as preferencias que a Blizzard le no proximo carregamento.
+local function gravarMedidor()
+  local c = cfg.medidor
+  local dm = _G.DamageMeter
+  if not (c and c.ligado and dm) or (UIForeverCharDB.medidor or 0) >= (c.versao or 1) then return end
+  local salvo = _G.DamageMeterPerCharacterSettings
+  local lista = type(salvo) == "table" and salvo.windowDataList
+  local tipos, sessoes = Enum.DamageMeterType, Enum.DamageMeterSessionType
+  if type(lista) ~= "table" or not (tipos and sessoes) then
+    registrar("medidor: preferencias da Blizzard indisponiveis; fica para o proximo logout")
     return
   end
-  if not swingGancho then
-    swingGancho = true
-    for _, nome in ipairs({ "ApplySystemAnchor", "UpdateSystemSettingScale" }) do
-      if type(f[nome]) == "function" then
-        hooksecurefunc(f, nome, function()
-          local okH, erroH = pcall(ajustarSwingMelee)
-          if not okH then registrar("erro na barra de melee (gancho " .. nome .. "): " .. tostring(erroH)) end
-        end)
-      end
-    end
-    registrar(string.format("swing melee: barra a %.0f%% e a %s de folga, embaixo da barra do YaHT", (c.escala or 1) * 100, tostring(c.folga or 8)))
+  for i, j in ipairs(c.janelas) do
+    if type(lista[i]) ~= "table" then lista[i] = {} end
+    lista[i].damageMeterType = tipos[j.tipo]
+    lista[i].sessionType = sessoes[j.sessao]
+    lista[i].shown = true
+    lista[i].minimized = false
   end
+  UIForeverCharDB.medidor = c.versao or 1
+  if c.janelas[2] then
+    -- sem a janela de verdade, um quadro vazio com o nome dela leva a posicao ao cache
+    local w = _G.DamageMeterSessionWindow2 or CreateFrame("Frame", "DamageMeterSessionWindow2", dm)
+    colocarSegunda(w, dm)
+  end
+  registrar("medidor: duas janelas nativas gravadas para o proximo carregamento")
+end
+
+local function prepararMedidor()
+  local c = cfg.medidor
+  local dm = _G.DamageMeter
+  if not (c and c.ligado) or medidorPronto then return end
+  if not dm then registrar("medidor: DamageMeter nao existe neste cliente"); return end
+  medidorPronto = true
+  posicionarMedidor()
+  if type(dm.ApplySystemAnchor) == "function" then
+    hooksecurefunc(dm, "ApplySystemAnchor", function() pcall(posicionarMedidor) end)
+  end
+  if (UIForeverCharDB.medidor or 0) < (c.versao or 1) then
+    for _, nome in ipairs(c.desligar or {}) do
+      if C_AddOns and C_AddOns.DisableAddOn then pcall(C_AddOns.DisableAddOn, nome, UnitGUID("player")) end
+    end
+    registrar("medidor: falta um /reload para as duas janelas")
+    msg("damage meter: type /reload once more to get the two Blizzard windows.")
+    return
+  end
+  local w = _G.DamageMeterSessionWindow2
+  local como = "ausente (fechada pelo dono?)"
+  if w then
+    como = "no lugar guardado pelo jogo"
+    if not w:IsUserPlaced() and not emCombate() then
+      como = colocarSegunda(w, dm) and "posta pelo UIForever" or "sem lugar"
+    end
+  end
+  registrar("medidor: segunda janela " .. como)
+end
+
+---------------------------------------------------------------------------
+-- 19. Barras de ataque nativas do cacador: tiro com o trecho de ficar parado e melee (0.13.0)
+---------------------------------------------------------------------------
+-- Pedido do dono em 2026-12-13: usar a barra verde (SwingTimerRangedFrame, a nativa, pintada pelo
+-- ElvUI), com um trecho vermelho no fim que diz quando parar de andar, e embaixo dela uma de
+-- melee weaving do mesmo tamanho, com ideia semelhante. Substitui a barra do YaHT (0.11.0).
+--   tiro: o trecho e o wind-up do Auto Shot (0,5 s na velocidade base da arma; a haste divide o
+--     tempo) mais a latencia, porque o servidor so ve a parada depois dela;
+--   melee: o trecho e o tempo de atravessar a zona morta (6,67 jardas na velocidade de corrida)
+--     mais a latencia: entrando no comeco dele, o dono chega junto com o golpe.
+-- Fonte dos dois tempos: comum\fontes\builds\forever-hunter-wiki-melee-weaving.md.
+-- O trecho fica apagado ate a hora e aceso quando a barra chega nele, ou quando o ataque ja esta
+-- pronto e esperando. So le swingDuration e swingEndTime do quadro nativo (vem do PLAYER_SWING,
+-- que nao e secreto) e desenha texturas proprias por cima.
+local ataquePendente = false
+local ataquePronto = false
+local ataqueTentativas = 0
+local velocidadeArma = {} -- itemID -> velocidade base
+local proximaLeitura = 0
+
+local function numeroLegivel(v)
+  return not segredo(v) and type(v) == "number"
+end
+
+local function latencia()
+  local c = cfg.barrasAtaque
+  if not c.somarLatencia or not GetNetStats then return 0 end
+  local ok, _, _, _, mundo = pcall(GetNetStats)
+  if not ok or not numeroLegivel(mundo) then return 0 end
+  return math.min(mundo / 1000, c.latenciaMax or 0.3)
+end
+
+-- Velocidade da arma de distancia sem haste, lida do tooltip dela (uma vez por arma).
+local function velocidadeBase()
+  local id = GetInventoryItemID and GetInventoryItemID("player", 18)
+  if not numeroLegivel(id) then return nil end
+  if velocidadeArma[id] then return velocidadeArma[id] end
+  if GetTime() < proximaLeitura or not (C_TooltipInfo and C_TooltipInfo.GetInventoryItem) then return nil end
+  proximaLeitura = GetTime() + 5
+  local ok, dado = pcall(C_TooltipInfo.GetInventoryItem, "player", 18)
+  if not ok or segredo(dado) or type(dado) ~= "table" or type(dado.lines) ~= "table" then return nil end
+  local padrao = (SPEED or "Speed") .. "%s+(%d+[%.,]%d+)"
+  for _, linha in ipairs(dado.lines) do
+    local texto = linha.rightText
+    local achado = not segredo(texto) and type(texto) == "string" and string.match(texto, padrao)
+    local v = achado and tonumber((string.gsub(achado, ",", ".")))
+    if v and v > 0.5 then
+      velocidadeArma[id] = v
+      registrar(string.format("barras de ataque: arma de %.2f s", v))
+      return v
+    end
+  end
+  return nil
+end
+
+local function trechoDoTiro(duracao)
+  local c = cfg.barrasAtaque
+  local base = velocidadeBase()
+  local parado = c.parado or 0.5
+  if base then parado = math.min(parado * duracao / base, parado * 1.5) end
+  return parado + latencia()
+end
+
+local function trechoDoMelee()
+  local c = cfg.barrasAtaque
+  local corrida = 7
+  if GetUnitSpeed then
+    local ok, _, v = pcall(GetUnitSpeed, "player")
+    if ok and numeroLegivel(v) and v >= 5 and v <= 14 then corrida = v end
+  end
+  return (c.zonaMorta or 6.67) / corrida + latencia()
+end
+
+local function desenharTrecho(d)
+  local largura = d.barra:GetWidth()
+  if not numeroLegivel(largura) or largura <= 0 then return end
+  local dur, fim, agora = d.quadro.swingDuration, d.quadro.swingEndTime, GetTime()
+  local correndo = numeroLegivel(dur) and numeroLegivel(fim) and dur > 0 and fim > agora
+  if correndo and d.fim ~= fim then
+    d.fim = fim
+    d.parte = math.min(d.calcular(dur) / dur, 0.9)
+  elseif not d.parte then
+    d.parte = math.min(d.calcular(3) / 3, 0.9)
+  end
+  local trecho = largura * d.parte
+  if d.trecho ~= trecho then
+    d.trecho = trecho
+    d.apagado:SetWidth(trecho)
+  end
+  local aceso = trecho
+  if correndo then aceso = (1 - (fim - agora) / dur) * largura - (largura - trecho) end
+  if aceso > 0.5 then
+    d.aceso:SetWidth(math.min(aceso, trecho))
+    d.aceso:Show()
+  else
+    d.aceso:Hide()
+  end
+end
+
+local function criarTrecho(quadro, cor, calcular)
+  local barra = quadro.StatusBar
+  if not barra then return end
+  local d = CreateFrame("Frame", nil, barra)
+  d:SetAllPoints(barra)
+  d.quadro, d.barra, d.calcular = quadro, barra, calcular
+  local camada, nivel = "ARTWORK", 0
+  local cheio = barra:GetStatusBarTexture()
+  if cheio and cheio.GetDrawLayer then camada, nivel = cheio:GetDrawLayer() end
+  d.apagado = barra:CreateTexture(nil, "BACKGROUND", nil, 7) -- por baixo do verde
+  d.apagado:SetColorTexture(cor[1], cor[2], cor[3], 0.45)
+  d.apagado:SetPoint("TOPRIGHT")
+  d.apagado:SetPoint("BOTTOMRIGHT")
+  d.aceso = barra:CreateTexture(nil, camada, nil, math.min((nivel or 0) + 1, 7)) -- por cima do verde
+  d.aceso:SetColorTexture(cor[1], cor[2], cor[3], 1)
+  d.aceso:SetPoint("TOPLEFT", d.apagado, "TOPLEFT")
+  d.aceso:SetPoint("BOTTOMLEFT", d.apagado, "BOTTOMLEFT")
+  d.aceso:Hide()
+  d:SetScript("OnUpdate", desenharTrecho)
+end
+
+-- A barra de melee com o tamanho e a escala da de tiro, colada embaixo dela.
+local function posicionarMelee()
+  local tiro, melee = _G.SwingTimerRangedFrame, _G.SwingTimerMainHandFrame
+  if not (tiro and melee) then return end
+  if EditModeManagerFrame and EditModeManagerFrame:IsShown() then return end
+  if emCombate() then ataquePendente = true; return end
+  ataquePendente = false
+  -- na posicao padrao do Edit Mode, o gerenciador de quadros de baixo a empilharia de novo
+  if melee.GetManagedFrameContainer and melee.BreakFromFrameManager and not melee.ignoreFramePositionManager then
+    local okC, cont = pcall(melee.GetManagedFrameContainer, melee)
+    if okC and cont then pcall(melee.BreakFromFrameManager, melee) end
+  end
+  local soltar = melee.ClearAllPointsBase or melee.ClearAllPoints
+  local prender = melee.SetPointBase or melee.SetPoint
+  local escalar = melee.SetScaleBase or melee.SetScale
+  escalar(melee, tiro:GetScale())
+  melee:SetSize(tiro:GetSize())
+  soltar(melee)
+  prender(melee, "TOP", tiro, "BOTTOM", 0, -(cfg.barrasAtaque.folga or 0))
+end
+
+-- A barra do Auto Shot e a linha de melee do YaHT saem da tela; a roda de tracking dele fica.
+local function esconderYaHT()
+  if not _G.YaHTMainFrame then return false end
+  local oculto = CreateFrame("Frame")
+  oculto:Hide()
+  for _, nome in ipairs({ "YaHTMainFrame", "YaHTMeleeFrame", "YaHTCastLine" }) do
+    if _G[nome] then _G[nome]:SetParent(oculto) end
+  end
+  local perfil = type(_G.YaHT) == "table" and _G.YaHT.db and _G.YaHT.db.profile
+  if perfil then perfil.multicast, perfil.melee = false, false end
+  return true
+end
+
+local function esconderYaHTComCalma()
+  ataqueTentativas = ataqueTentativas + 1
+  local ok, feito = pcall(esconderYaHT)
+  if ok and not feito and ataqueTentativas < 4 then depois(3, esconderYaHTComCalma) end
+end
+
+local function prepararBarrasAtaque()
+  local c = cfg.barrasAtaque
+  local _, classe = UnitClass("player")
+  if ataquePronto or not (c and c.ligado) or classe ~= "HUNTER" then return end
+  local tiro, melee = _G.SwingTimerRangedFrame, _G.SwingTimerMainHandFrame
+  if not (tiro and melee) then registrar("barras de ataque: Swing Timer nativo ausente"); return end
+  ataquePronto = true
+  velocidadeBase()
+  criarTrecho(tiro, c.corTiro, trechoDoTiro)
+  criarTrecho(melee, c.corMelee, trechoDoMelee)
+  local function refazer() pcall(posicionarMelee) end
+  for _, nome in ipairs({ "ApplySystemAnchor", "UpdateSystemSettingScale", "UpdateSystemSettingWidth", "UpdateSystemSettingHeight" }) do
+    if type(melee[nome]) == "function" then hooksecurefunc(melee, nome, refazer) end
+    if type(tiro[nome]) == "function" then hooksecurefunc(tiro, nome, refazer) end
+  end
+  posicionarMelee()
+  if c.esconderYaHT then esconderYaHTComCalma() end
+  registrar("barras de ataque: trechos criados na de tiro e na de melee")
 end
 
 ---------------------------------------------------------------------------
@@ -2334,8 +2112,10 @@ f:SetScript("OnEvent", function(_, evento, arg1)
       if not okR then registrar("erro no rxp: " .. tostring(erroR)) end
       local okC, erroC = pcall(instalarConvite)
       if not okC then registrar("erro no botao de convite: " .. tostring(erroC)) end
-      prepararSkada()
-      prepararSwingMelee()
+      local okM, erroM = pcall(prepararMedidor)
+      if not okM then registrar("erro no medidor: " .. tostring(erroM)) end
+      local okA, erroA = pcall(prepararBarrasAtaque)
+      if not okA then registrar("erro nas barras de ataque: " .. tostring(erroA)) end
       if (UIForeverCharDB.resumo or 0) > 0 then
         msg("layout do ElvUI aplicado (" .. UIForeverCharDB.resumo .. " ajustes).")
         UIForeverCharDB.resumo = 0
@@ -2360,7 +2140,8 @@ f:SetScript("OnEvent", function(_, evento, arg1)
     if teclasPendentes then aplicarTeclas() end
     if cvarsPendentes then aplicarCVars() end
     if placasPendentes then aplicarPlacasAmigas() end
-    if swingPendente then pcall(ajustarSwingMelee) end
+    if medidorPendente then pcall(posicionarMedidor) end
+    if ataquePendente then pcall(posicionarMelee) end
     if barrasPendentes then agendarBarras() end
     if margemPendente then agendarMargem() end
     if chatPendente then agendarChat() end
@@ -2369,6 +2150,8 @@ f:SetScript("OnEvent", function(_, evento, arg1)
     if hud.ligada then pcall(mostrarHUD, "saida") end
     local okRet, erroRet = pcall(gravarRetrato)
     if not okRet then registrar("erro no retrato: " .. tostring(erroRet)) end
+    local okM, erroM = pcall(gravarMedidor)
+    if not okM then registrar("erro ao gravar o medidor: " .. tostring(erroM)) end
     if UIForeverDB.mmGrande and E and E.db and E.db.general and E.db.general.minimap then
       E.db.general.minimap.scale = UIForeverDB.mmNormal or 1
       UIForeverDB.mmGrande = false

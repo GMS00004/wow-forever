@@ -110,11 +110,10 @@ CentralForeverConfig = {
   -- Janela nativa do medidor da Blizzard: "esconder" poe o CVar damageMeterEnabled em 0
   -- (o valor anterior fica guardado por personagem e volta sozinho) ou "deixar".
   -- dono, 2026-11-29: queria a janela nativa (a que mostra o grupo todo) sempre visivel. Com
-  -- "deixar" o addon nao mexe no CVar. Dono, 2026-12-13: o Skada (duas janelas, Atual e Total)
-  -- tomou o lugar dela, e o Edit Mode nao a escondeu, entao voltou "esconder". O diario do
-  -- proprio CentralForever (coletaSemJanela) mostra que o medidor coleta com a janela desligada,
-  -- e o Skada le a mesma API. Para ver a nativa de novo: "deixar" ou /central meter.
-  janelaNativa = "esconder",
+  -- "deixar" o addon nao mexe no CVar. Em 2026-12-13 ela foi escondida por algumas horas, para o
+  -- Skada tomar o lugar, e no mesmo dia o dono preferiu a nativa, em duas janelas (UIForever,
+  -- bloco 13). A coleta nao depende disso: o medidor coleta com a janela desligada.
+  janelaNativa = "deixar",
   -- Reserva: se o motor nao coletar com a janela nativa desligada, o addon devolve o CVar.
   -- So depois de reservaLutas lutas seguidas, de pelo menos reservaDurMin segundos cada, sem a
   -- linha do jogador (uma luta sem dano sozinha nao prova nada).

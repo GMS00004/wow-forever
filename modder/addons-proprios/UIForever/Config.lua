@@ -540,6 +540,10 @@ UIForeverConfig.cvars = {
   -- (QuestLogOwnerMixin:HandleUserActionMaximizeSelf); o botao de minimizar
   -- volta para a janela e fica, porque esta linha so e gravada uma vez.
   { "miniWorldMap", "0" },
+  -- Medidor de dano nativo a vista (bloco 18) e zerado ao entrar numa instancia nova (dono,
+  -- 2026-12-12). Para zerar na mao: engrenagem da janela.
+  { "damageMeterEnabled", "1" },
+  { "damageMeterResetOnNewInstance", "1" },
 }
 
 -- 5b. CVars por classe (pedido do dono em 2026-11-08, para o layout do paladino;
@@ -641,84 +645,49 @@ UIForeverConfig.retrato = true
 -- Desligar: ligado = false e /reload.
 UIForeverConfig.convite = { ligado = true, som = true, repetirDepois = 60, largura = 180 }
 
--- 13. Skada: duas janelas lado a lado (0.9.0, dono, 2026-12-12: "uma tela de DPS por luta
--- que reseta toda a luta" e "outra com DPS geral por sessao que reseta a cada instancia,
--- quando eu quiser; uma do lado da outra, no tamanho da barra da Blizzard"). Na primeira
--- entrada de cada personagem depois da `versao` abaixo, o UIForever deixa a janela do Skada
--- que ja existe no segmento Atual (modo Damage, que ja traz a coluna de DPS) e cria uma
--- segunda, chamada Total, no segmento Total. As duas ficam no canto inferior direito, a de
--- Total onde esta a janela nativa do medidor da Blizzard e a de Atual logo a esquerda dela,
--- com a largura e a altura da nativa (lidas dela no login; se nao der para ler, vale a
--- `reserva`, medida no print do dono em 2026-12-12, em fracao da tela). Depois disso o
--- UIForever nao mexe mais nelas: arraste e redimensione a vontade. Para montar de novo,
--- suba `versao`.
--- resetarNaInstancia: liga "Reset on entering instance" do Skada (zera ao entrar numa
--- instancia; no mundo aberto so com /skada reset ou o botao de reset da janela).
--- A janela nativa e escondida pelo CentralForever (CVar damageMeterEnabled, Config.lua dele).
--- Desligar: ligado = false; para tirar o que ja foi feito, apague a janela Total nas opcoes
--- do Skada (/skada config) e desligue o reset por instancia la.
---
--- Estilo e leitura (0.10.0, pedido do dono em 2026-12-13, depois de ver as janelas montadas):
--- 1. Fonte: o Skada vem com a ABF nas barras e a Marcellus no cabecalho das colunas, e o dono
---    achou "horrivel de ler". As duas janelas passam para a fonte dos numeros do resto da UI
---    (a mesma de NUMEROS.fonte, com o mesmo contorno).
--- 2. Numeros: o Skada so mostra a coluna de DPS em janela com 300 de largura ou mais (a do dono
---    tem 200, igual a nativa), entao as duas liam "Damage". Aqui o UIForever registra dois modos
---    de leitura no proprio Skada, com os dados do medidor nativo e sem ler valor de combate:
---    modoAtual (so o DPS, janela da luta) e modoTotal (o DPS do periodo e, entre parenteses, o
---    dano total, na mesma barra). Clicar na barra abre o detalhe por magia do modo Damage.
--- Roda uma vez por personagem e por `estiloVersao`; depois o dono muda o que quiser pelas
--- opcoes do Skada. Para aplicar de novo, suba `estiloVersao`; para nao registrar os modos
--- (as janelas voltam ao modo Damage), `modosDps = false`.
-UIForeverConfig.skadaJanelas = {
+-- 13. Medidor de dano nativo em duas janelas (0.13.0, dono, 2026-12-13: "configurar duas barras
+-- da Blizzard de DPS, uma do lado da outra, no lugar do Skada; uma com o DPS da luta e a outra
+-- com o DPS ate o reset e o dano total"). UIForever.lua, secao 18.
+-- janelas[1] e a principal (a da direita) e janelas[2] fica a esquerda dela. sessao: "Current" (a
+-- luta) ou "Overall" (ate o reset); tipo: "Dps", "DamageDone" ou outro de Enum.DamageMeterType.
+-- O "DPS (dano total)" vem do formato Compact, no Edit Mode do medidor.
+-- A gravacao acontece no logout, uma vez por personagem e por `versao`, e vale no carregamento
+-- seguinte; depois disso, o que o dono trocar nas janelas fica. Para gravar de novo, suba `versao`.
+-- ponto: o lugar da janela principal (o canto em que o Skada ficava). Se o dono mover o medidor
+-- no Edit Mode, vale o dele. A segunda janela se arrasta pelo titulo.
+-- Zerar na mao: engrenagem da janela, "Reset All Sessions"; por instancia, o CVar do bloco 5.
+-- desligar: addons que saem de cena para este personagem (continuam instalados).
+UIForeverConfig.medidor = {
   ligado = true,
   versao = 1,
-  resetarNaInstancia = true,
-  espaco = 2,                  -- unidades da UI entre as duas janelas
-  reserva = { largura = 0.1012, altura = 0.1689, topo = 0.731 }, -- fracoes da tela; altura com o titulo
-  estiloVersao = 2,
-  fonte = NUMEROS.fonte,
-  contorno = NUMEROS.contorno,
-  modosDps = true,
-  modoAtual = "DPS",
-  modoTotal = "DPS + Damage",
-  formatoTotal = "%s (%s)",    -- DPS (dano total)
-  -- Leitura (estiloVersao 2, pedido do dono em 2026-12-13: "meio feia, ruim para os olhos";
-  -- a grafia da barra da Blizzard, com o nome inteiro, era boa). A janela nativa escreve nome e
-  -- numero em NumberFontNormal (Expressway, UIForever secao 1b), branco, em linhas de 24, com a
-  -- barra na cor cheia da classe e o nome por inteiro; o Skada vinha com barra 22 misturada a
-  -- 50% de azul-escuro (cor lavada, pouco contraste com o texto), texto cinza, "1." na frente
-  -- do nome e cinco botoes que encolhiam o titulo para 80 de largura (quebrava em duas linhas).
-  estilo = {
-    alturaBarra = 24,          -- a altura da linha da janela nativa
-    tamanhoBarra = 12,         -- nome e numeros; 12 deixa "Hexumlite Bull" inteiro nas 200 de largura
-    tamanhoTitulo = 12,
-    escalaIcone = 80,          -- % da altura da barra (o icone da classe)
-    coresVivas = true,         -- barra na cor cheia da classe (sem a mistura de azul-escuro)
-    textoBranco = true,        -- nome e numeros em branco puro
-    semOrdem = true,           -- tira o "1." do nome (vale para o perfil todo do Skada)
-    botoes = { segment = true, mode = true, reset = true, report = false, menu = false },
-    tamanhoBotao = 13,
-    espacoBotao = 2,
-    margemBotao = 6,
-    -- Nome inteiro e titulo em uma linha (0.12.0). A linha tem 162 unidades livres para nome e
-    -- numero; "Hexumlite Bull" ocupa umas 80 e "1.2K (999.9K)" umas 75, em 12.
-    larguraDpsDano = 76,       -- coluna do numero no modo modoTotal
-    larguraDps = 44,           -- coluna do numero no modo modoAtual
-    titulo = "DPS",            -- no lugar do nome do modo: "DPS: Current fight", "DPS: Total"
+  janelas = {
+    { sessao = "Overall", tipo = "Dps" },
+    { sessao = "Current", tipo = "Dps" },
   },
+  ponto = { "BOTTOMRIGHT", "BOTTOMRIGHT", -2, 111 },
+  espaco = 2,
+  desligar = { "Skada" },
 }
 
--- 19. Barra de swing de melee (nativa), menor e embaixo da barra do Auto Shot do YaHT (0.11.0,
--- pedido do dono em 2026-12-13: "esta legal, mas tem que ficar menor e exatamente embaixo da
--- barra de tiro"). O UIForever tira a barra (SwingTimerMainHandFrame) do gerenciador de quadros
--- de baixo, aplica a escala e a ancora no meio, embaixo da barra do YaHT (YaHTMainFrame), a
--- `folga` unidades de distancia: a linha de melee do YaHT, de 2 de altura, ocupa os primeiros 4.
--- Para outro tamanho, mude `escala` (1 = o tamanho do Edit Mode; o texto encolhe junto); para
--- devolver a barra ao Edit Mode, `ligado = false` e /reload (e "Reset to default position" no
--- Edit Mode, se ela tiver ficado solta).
-UIForeverConfig.swingMelee = {
+-- 19. Barras de ataque nativas do cacador (0.13.0, dono, 2026-12-13: "quero que use aquela
+-- barrinha verde, com um trecho vermelho, para eu parar de me mover logo antes dele e nao
+-- atrasar o tiro; embaixo dela, uma de melee weaving do mesmo tamanho"). UIForever.lua, secao 19.
+-- A verde e o Swing Timer da Blizzard; lugar e tamanho dela seguem no Edit Mode, e a de melee
+-- copia o tamanho e anda junto.
+-- parado: tempo do tiro em que nao se pode andar, na velocidade base da arma (a haste divide);
+-- zonaMorta: jardas entre o alcance minimo do tiro e o do golpe, atravessadas correndo. Os dois
+-- vem de comum\fontes\builds\forever-hunter-wiki-melee-weaving.md.
+-- somarLatencia: o servidor ve o passo atrasado pela latencia, entao o trecho cresce com ela
+-- (ate latenciaMax segundos). folga: unidades entre as duas barras.
+-- esconderYaHT: tira da tela as barras do YaHT; a roda de tracking dele continua.
+UIForeverConfig.barrasAtaque = {
   ligado = true,
-  escala = 0.75,
-  folga = 8,
+  folga = 0,
+  corTiro = { 0.90, 0.10, 0.10 },
+  corMelee = { 1.00, 0.55, 0.05 },
+  parado = 0.5,
+  zonaMorta = 6.67,
+  somarLatencia = true,
+  latenciaMax = 0.3,
+  esconderYaHT = true,
 }
