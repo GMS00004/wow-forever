@@ -671,11 +671,44 @@ UIForeverConfig.skadaJanelas = {
   resetarNaInstancia = true,
   espaco = 2,                  -- unidades da UI entre as duas janelas
   reserva = { largura = 0.1012, altura = 0.1689, topo = 0.731 }, -- fracoes da tela; altura com o titulo
-  estiloVersao = 1,
+  estiloVersao = 2,
   fonte = NUMEROS.fonte,
   contorno = NUMEROS.contorno,
   modosDps = true,
   modoAtual = "DPS",
   modoTotal = "DPS + Damage",
   formatoTotal = "%s (%s)",    -- DPS (dano total)
+  -- Leitura (estiloVersao 2, pedido do dono em 2026-12-13: "meio feia, ruim para os olhos";
+  -- a grafia da barra da Blizzard, com o nome inteiro, era boa). A janela nativa escreve nome e
+  -- numero em NumberFontNormal (Expressway, UIForever secao 1b), branco, em linhas de 24, com a
+  -- barra na cor cheia da classe e o nome por inteiro; o Skada vinha com barra 22 misturada a
+  -- 50% de azul-escuro (cor lavada, pouco contraste com o texto), texto cinza, "1." na frente
+  -- do nome e cinco botoes que encolhiam o titulo para 80 de largura (quebrava em duas linhas).
+  estilo = {
+    alturaBarra = 24,          -- a altura da linha da janela nativa
+    tamanhoBarra = 12,         -- nome e numeros; 12 deixa "Hexumlite Bull" inteiro nas 200 de largura
+    tamanhoTitulo = 12,
+    escalaIcone = 80,          -- % da altura da barra (o icone da classe)
+    coresVivas = true,         -- barra na cor cheia da classe (sem a mistura de azul-escuro)
+    textoBranco = true,        -- nome e numeros em branco puro
+    semOrdem = true,           -- tira o "1." do nome (vale para o perfil todo do Skada)
+    botoes = { segment = true, mode = true, reset = true, report = false, menu = false },
+    tamanhoBotao = 13,
+    espacoBotao = 2,
+    margemBotao = 6,
+  },
+}
+
+-- 19. Barra de swing de melee (nativa), menor e embaixo da barra do Auto Shot do YaHT (0.11.0,
+-- pedido do dono em 2026-12-13: "esta legal, mas tem que ficar menor e exatamente embaixo da
+-- barra de tiro"). O UIForever tira a barra (SwingTimerMainHandFrame) do gerenciador de quadros
+-- de baixo, aplica a escala e a ancora no meio, embaixo da barra do YaHT (YaHTMainFrame), a
+-- `folga` unidades de distancia: a linha de melee do YaHT, de 2 de altura, ocupa os primeiros 4.
+-- Para outro tamanho, mude `escala` (1 = o tamanho do Edit Mode; o texto encolhe junto); para
+-- devolver a barra ao Edit Mode, `ligado = false` e /reload (e "Reset to default position" no
+-- Edit Mode, se ela tiver ficado solta).
+UIForeverConfig.swingMelee = {
+  ligado = true,
+  escala = 0.75,
+  folga = 8,
 }

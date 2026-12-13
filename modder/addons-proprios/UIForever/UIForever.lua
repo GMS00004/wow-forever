@@ -534,6 +534,98 @@ local function aplicarLayout()
   if nRecargas and next(magias) ~= nil then ajustarBarraRecargas(nRecargas) end
 end
 
+-- /uif quem: diz de qual quadro e o que esta sob o mouse (nome, pais, posicao, camada) e como
+-- estao as barras de pet conhecidas (a da Blizzard e a do ElvUI). Serve para achar de quem e um
+-- quadro que aparece no lugar errado; so le, nao muda nada. O resultado vai para o chat e para
+-- o log (UIForeverDB.log), que o modder le no arquivo depois de um /reload.
+local function descreverQuadro(q)
+  if type(q) ~= "table" then return tostring(q) end
+  local function nomeDe(x)
+    if type(x) ~= "table" then return "?" end
+    local ok, n = pcall(function() return x.GetName and x:GetName() end)
+    if ok and type(n) == "string" and n ~= "" then return n end
+    local okT, t = pcall(function() return x.GetObjectType and x:GetObjectType() end)
+    return "<" .. ((okT and t) or "?") .. ">"
+  end
+  local partes = { nomeDe(q) }
+  local pai = q.GetParent and q:GetParent()
+  local n = 0
+  while pai and n < 6 do
+    partes[#partes + 1] = nomeDe(pai)
+    pai = pai.GetParent and pai:GetParent()
+    n = n + 1
+  end
+  local pos = "?"
+  if q.GetRect then
+    local ok, l, b, w, h = pcall(q.GetRect, q)
+    if ok and l then
+      local esc = (q.GetEffectiveScale and q:GetEffectiveScale()) or 1
+      pos = string.format("esq %.0f base %.0f %.0fx%.0f px", l * esc, b * esc, (w or 0) * esc, (h or 0) * esc)
+    end
+  end
+  local vis, estrato = "?", "?"
+  if q.IsShown then vis = tostring(q:IsShown()) .. "/" .. tostring(q.IsVisible and q:IsVisible()) end
+  if q.GetFrameStrata then estrato = tostring(q:GetFrameStrata()) end
+  return table.concat(partes, " < ") .. " | " .. pos .. " | mostrado/visivel " .. vis .. " | " .. estrato
+end
+
+local function quemEstaAqui()
+  local linhas = {}
+  local foco
+  if GetMouseFoci then
+    local ok, lista = pcall(GetMouseFoci)
+    if ok and type(lista) == "table" then foco = lista[1] end
+  elseif GetMouseFocus then
+    local ok, q = pcall(GetMouseFocus)
+    if ok then foco = q end
+  end
+  linhas[#linhas + 1] = "sob o mouse: " .. (foco and descreverQuadro(foco) or "nada")
+  for _, nome in ipairs({ "PetActionBar", "ElvUI_BarPet", "PetActionButton1", "PetActionButton5",
+      "ElvUI_BarPetButton1", "ElvUI_BarPetButton5", "StanceBar", "ElvUI_StanceBar" }) do
+    local q = _G[nome]
+    linhas[#linhas + 1] = nome .. ": " .. (q and descreverQuadro(q) or "nao existe")
+  end
+  -- quadros mostrados que cobrem a janela Total do Skada (titulo incluido): o que aparece por
+  -- tras do titulo dela (visto no jogo em 2026-12-13: uma fileira de icones de habilidade)
+  local alvo = _G.SkadaBarWindowTotal
+  if alvo and alvo.GetRect then
+    local okR, l, b, w, h = pcall(alvo.GetRect, alvo)
+    if okR and l then
+      local esc = alvo:GetEffectiveScale() or 1
+      local L, B, R, T = l * esc, b * esc, (l + w) * esc, (b + h + 34) * esc
+      local achados, vistos, n = {}, {}, 0
+      local q = EnumerateFrames()
+      while q and n < 6000 do
+        n = n + 1
+        if q ~= alvo and q.IsShown and q.GetRect then
+          local ok1, mostrado = pcall(q.IsShown, q)
+          if ok1 and mostrado then
+            local ok2, ql, qb, qw, qh = pcall(q.GetRect, q)
+            if ok2 and ql and qw and qw > 0 and qh and qh > 0 then
+              local qe = q:GetEffectiveScale() or 1
+              local ql2, qb2, qr2, qt2 = ql * qe, qb * qe, (ql + qw) * qe, (qb + qh) * qe
+              if ql2 < R and qr2 > L and qb2 < T and qt2 > B and (qr2 - ql2) < (R - L) * 1.6 then
+                local nome = descreverQuadro(q)
+                if not vistos[nome] and not string.find(nome, "^Skada", 1) then
+                  vistos[nome] = true
+                  achados[#achados + 1] = nome
+                end
+              end
+            end
+          end
+        end
+        q = EnumerateFrames(q)
+      end
+      linhas[#linhas + 1] = "sobre a janela Total: " .. #achados .. " quadro(s) mostrado(s)"
+      for i = 1, math.min(#achados, 14) do linhas[#linhas + 1] = "  " .. achados[i] end
+    end
+  end
+  for _, l in ipairs(linhas) do
+    msg(l)
+    registrar("quem: " .. l)
+  end
+end
+
 SLASH_UIFOREVER1 = "/uif"
 SLASH_UIFOREVER2 = "/uiforever"
 SlashCmdList.UIFOREVER = function(texto)
@@ -542,8 +634,11 @@ SlashCmdList.UIFOREVER = function(texto)
     aplicarLayout()
   elseif comando == "hud" then
     UIForever_AlternarHUD()
+  elseif comando == "quem" then
+    local ok, erro = pcall(quemEstaAqui)
+    if not ok then msg("erro: " .. tostring(erro)) end
   else
-    msg("commands: /uif bars (apply the class button layout once), /uif hud (hide or show the HUD, same as Ctrl+H)")
+    msg("commands: /uif bars (apply the class button layout once), /uif hud (hide or show the HUD, same as Ctrl+H), /uif quem (which frame is under the mouse)")
   end
 end
 
@@ -1932,15 +2027,37 @@ end
 
 -- Fonte do Skada nas duas janelas (barras, titulo e cabecalho das colunas), uma vez por
 -- personagem e por `estiloVersao`. As janelas que o dono criar depois ficam como ele quiser.
+local BRANCO = { r = 1, g = 1, b = 1, a = 1 }
+
 local function aplicarFonteSkada(win, c)
   local db = win.db
   if not db then return end
+  local e = c.estilo or {}
   db.barfont = c.fonte
   db.barfontflags = c.contorno or ""
   db.columnheaderfont = c.fonte
   db.columnheaderfontflags = c.contorno or ""
   db.title = db.title or {}
   db.title.font = c.fonte
+  if e.tamanhoBarra then db.barfontsize = e.tamanhoBarra end
+  if e.tamanhoTitulo then db.title.fontsize = e.tamanhoTitulo end
+  if e.alturaBarra then db.barheight = e.alturaBarra end
+  if e.escalaIcone then db.iconscale = e.escalaIcone end
+  if e.coresVivas then db.classcolormixamount = 0 end
+  if e.textoBranco then
+    db.labelcolor = { r = BRANCO.r, g = BRANCO.g, b = BRANCO.b, a = BRANCO.a }
+    db.valuetextcolor = { r = BRANCO.r, g = BRANCO.g, b = BRANCO.b, a = BRANCO.a }
+    db.textcolor = { r = BRANCO.r, g = BRANCO.g, b = BRANCO.b, a = BRANCO.a }
+  end
+  -- botoes do titulo: so os que o dono usa, para o titulo nao quebrar em duas linhas
+  if type(e.botoes) == "table" then
+    db.buttons = db.buttons or {}
+    for chave, ligado in pairs(e.botoes) do db.buttons[chave] = ligado and true or false end
+  end
+  if e.tamanhoBotao then db.buttonsize = e.tamanhoBotao end
+  if e.espacoBotao then db.buttonspacing = e.espacoBotao end
+  if e.margemBotao then db.buttonpaddingright = e.margemBotao end
+  if db.title.paddingleft then db.title.paddingleft = math.min(db.title.paddingleft, 10) end
   if win.display and win.display.ApplySettings then pcall(win.display.ApplySettings, win.display, win) end
 end
 
@@ -1975,6 +2092,8 @@ local function estiloSkada()
       end
     end
   end
+  if c.estilo and c.estilo.semOrdem and S.db and S.db.profile then S.db.profile.showranks = false end
+  if S.UpdateDisplay then pcall(S.UpdateDisplay, S, true) end
   UIForeverCharDB.skadaEstilo = c.estiloVersao or 1
   registrar("skada: fonte " .. c.fonte .. " e modos " .. modoDaJanela(false) .. " / " .. modoDaJanela(true) .. " nas duas janelas")
 end
@@ -1998,6 +2117,73 @@ local function prepararSkada(tentativa)
   if not okE then registrar("erro no estilo do Skada: " .. tostring(erroE)) end
   pcall(instalarGanchoSkada)
   pcall(manterTotalSkada)
+end
+
+---------------------------------------------------------------------------
+-- 19. Barra de swing de melee (nativa) menor e embaixo da barra do Auto Shot (0.11.0)
+---------------------------------------------------------------------------
+-- Pedido do dono em 2026-12-13: a barra de melee do Swing Timer nativo (Blizzard_SwingTimer,
+-- SwingTimerMainHandFrame) "esta legal, mas tem que ficar menor e exatamente embaixo da barra de
+-- tiro" (a do YaHT, YaHTMainFrame). O quadro e do Edit Mode (posicao, escala e tamanho vem do
+-- layout; sem arrastar, o gerenciador de quadros de baixo o empilha acima das barras de acao).
+-- Aqui, fora de combate, ele sai do gerenciador do mesmo jeito que o Edit Mode faz quando o dono
+-- o arrasta (BreakFromFrameManager), recebe a escala de `cfg.swingMelee.escala` e se ancora no
+-- meio, embaixo do quadro do YaHT, a `folga` de distancia (a linha de melee do YaHT, de 2 de
+-- altura, fica logo abaixo da barra). Como e ancora e nao posicao, a barra acompanha o YaHT se o
+-- dono o arrastar. Um gancho refaz isso depois de cada vez que o Edit Mode reaplica a ancora ou a
+-- escala do quadro. So mexe em posicao e escala; nao le tempo nem valor de combate.
+local swingTentativas = 0
+local swingPendente = false
+local swingGancho = false
+
+local function ajustarSwingMelee()
+  local c = cfg.swingMelee
+  if not (c and c.ligado) then return end
+  local f = _G.SwingTimerMainHandFrame
+  local y = _G.YaHTMainFrame
+  if not f then return end -- sem Swing Timer nativo (so existe no Forever)
+  if not y then return false end
+  if emCombate() then swingPendente = true; return end
+  swingPendente = false
+  local escala = c.escala or 1
+  if f.GetManagedFrameContainer and f.BreakFromFrameManager and not f.ignoreFramePositionManager then
+    local okC, cont = pcall(f.GetManagedFrameContainer, f)
+    if okC and cont then pcall(f.BreakFromFrameManager, f) end
+  end
+  f:SetScale(escala)
+  f:ClearAllPoints()
+  f:SetPoint("TOP", y, "BOTTOM", 0, -((c.folga or 8) / escala))
+  return true
+end
+
+local function prepararSwingMelee()
+  local c = cfg.swingMelee
+  if not (c and c.ligado) then return end
+  local f = _G.SwingTimerMainHandFrame
+  if not f then return end
+  local ok, res = pcall(ajustarSwingMelee)
+  if not ok then registrar("erro na barra de melee: " .. tostring(res)); return end
+  if res == false then
+    swingTentativas = swingTentativas + 1
+    if swingTentativas <= 3 then
+      depois(3, function() pcall(prepararSwingMelee) end)
+    else
+      registrar("swing melee: YaHTMainFrame nao existe (YaHT desligado?); barra deixada como o Edit Mode a pos")
+    end
+    return
+  end
+  if not swingGancho then
+    swingGancho = true
+    for _, nome in ipairs({ "ApplySystemAnchor", "UpdateSystemSettingScale" }) do
+      if type(f[nome]) == "function" then
+        hooksecurefunc(f, nome, function()
+          local okH, erroH = pcall(ajustarSwingMelee)
+          if not okH then registrar("erro na barra de melee (gancho " .. nome .. "): " .. tostring(erroH)) end
+        end)
+      end
+    end
+    registrar(string.format("swing melee: barra a %.0f%% e a %s de folga, embaixo da barra do YaHT", (c.escala or 1) * 100, tostring(c.folga or 8)))
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -2084,6 +2270,7 @@ f:SetScript("OnEvent", function(_, evento, arg1)
       local okC, erroC = pcall(instalarConvite)
       if not okC then registrar("erro no botao de convite: " .. tostring(erroC)) end
       prepararSkada()
+      prepararSwingMelee()
       if (UIForeverCharDB.resumo or 0) > 0 then
         msg("layout do ElvUI aplicado (" .. UIForeverCharDB.resumo .. " ajustes).")
         UIForeverCharDB.resumo = 0
@@ -2108,6 +2295,7 @@ f:SetScript("OnEvent", function(_, evento, arg1)
     if teclasPendentes then aplicarTeclas() end
     if cvarsPendentes then aplicarCVars() end
     if placasPendentes then aplicarPlacasAmigas() end
+    if swingPendente then pcall(ajustarSwingMelee) end
     if barrasPendentes then agendarBarras() end
     if margemPendente then agendarMargem() end
     if chatPendente then agendarChat() end
