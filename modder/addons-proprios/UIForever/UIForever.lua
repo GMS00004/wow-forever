@@ -1830,8 +1830,10 @@ local function acharModoSkada(S, nome)
   return nil
 end
 
--- Modos de leitura que o UIForever registrou no Skada nesta sessao (nome -> true).
+-- Modos de leitura que o UIForever registrou no Skada nesta sessao (nome -> true), e quais
+-- deles trazem o dano entre parenteses (precisam de mais largura para o numero).
 local modosSkadaProprios = {}
+local modosSkadaComDano = {}
 
 -- Nome do modo de cada janela: o modo proprio (secao abaixo), se foi registrado, ou o Damage.
 local function modoDaJanela(ehTotal)
@@ -1995,6 +1997,7 @@ local function criarModoSkada(S, MB, dano, nome, comDano)
   }
   S:AddMode(modo, dano.category)
   modosSkadaProprios[nome] = true
+  modosSkadaComDano[nome] = comDano and true or nil
   return modo
 end
 
@@ -2098,6 +2101,66 @@ local function estiloSkada()
   registrar("skada: fonte " .. c.fonte .. " e modos " .. modoDaJanela(false) .. " / " .. modoDaJanela(true) .. " nas duas janelas")
 end
 
+-- Nome inteiro e titulo em uma linha (0.12.0, print do dono em 2026-12-13: "Hexumli..." e
+-- "DPS + Damage:" quebrado em duas linhas). Em combate o Skada nao consegue medir o numero
+-- (valor secreto) e da a ele quase a linha toda, deixando umas 53 unidades para o nome. Depois
+-- de cada desenho, e so quando a janela mostra um modo do UIForever, a coluna do numero recebe a
+-- largura fixa do Config.lua (o nome esta preso a borda esquerda dela, entao ganha o resto); o
+-- titulo troca o nome do modo pelo `titulo` curto. So mexe em largura e no texto do titulo, que
+-- o Skada monta com nome de modo e de segmento; o numero nao e lido nem medido.
+local function nomeDoModoProprio(win)
+  local m = win and win.selectedmode
+  if type(m) ~= "table" or type(m.GetName) ~= "function" then return nil end
+  local ok, nome = pcall(m.GetName, m)
+  if ok and modosSkadaProprios[nome] then return nome end
+  return nil
+end
+
+local function ajustarLinhasSkada(win)
+  local e = cfg.skadaJanelas and cfg.skadaJanelas.estilo
+  local nome = e and nomeDoModoProprio(win)
+  local quadro = nome and win.bargroup
+  if not (quadro and type(quadro.rows) == "table") then return end
+  local largura = modosSkadaComDano[nome] and e.larguraDpsDano or e.larguraDps
+  if not largura then return end
+  for _, linha in ipairs(quadro.rows) do
+    local numero = linha._singleText and linha.columns and linha.columns[3]
+    if numero then numero:SetWidth(largura) end
+  end
+end
+
+local function ajustarTituloSkada(win, titulo)
+  local e = cfg.skadaJanelas and cfg.skadaJanelas.estilo
+  if not (e and e.titulo) then return end
+  local botao = win and win.bargroup and win.bargroup.button
+  local fs = botao and botao.GetFontString and botao:GetFontString()
+  if not fs then return end
+  fs:SetWordWrap(false)
+  local nome = nomeDoModoProprio(win)
+  if not nome or (issecretvalue and issecretvalue(titulo)) or type(titulo) ~= "string" then return end
+  if titulo:sub(1, #nome) == nome then fs:SetText(e.titulo .. titulo:sub(#nome + 1)) end
+end
+
+local telasSkada = {} -- objetos de exibicao do Skada ja com gancho
+local function instalarLeituraSkada()
+  local c = cfg.skadaJanelas
+  if not (c and c.ligado and c.estilo) then return end
+  local S = _G.Skada
+  if not (S and S.GetWindows) then return end
+  for _, w in ipairs(S:GetWindows()) do
+    local tela = w.display
+    if type(tela) == "table" and not telasSkada[tela]
+      and type(tela.Update) == "function" and type(tela.SetTitle) == "function" then
+      telasSkada[tela] = true
+      hooksecurefunc(tela, "Update", function(_, win) pcall(ajustarLinhasSkada, win) end)
+      hooksecurefunc(tela, "SetTitle", function(_, win, titulo) pcall(ajustarTituloSkada, win, titulo) end)
+      registrar("skada: nome inteiro e titulo curto ligados")
+    end
+    pcall(ajustarLinhasSkada, w)
+    pcall(ajustarTituloSkada, w, w.metadata and w.metadata.title)
+  end
+end
+
 -- Tudo do Skada no login, nesta ordem: modos proprios, janelas, estilo, gancho do reset. O
 -- Skada registra os modos dele ao ligar; se o Damage ainda nao existe, tenta de novo.
 local function prepararSkada(tentativa)
@@ -2116,6 +2179,8 @@ local function prepararSkada(tentativa)
   local okE, erroE = pcall(estiloSkada)
   if not okE then registrar("erro no estilo do Skada: " .. tostring(erroE)) end
   pcall(instalarGanchoSkada)
+  local okL, erroL = pcall(instalarLeituraSkada)
+  if not okL then registrar("erro na leitura do Skada: " .. tostring(erroL)) end
   pcall(manterTotalSkada)
 end
 

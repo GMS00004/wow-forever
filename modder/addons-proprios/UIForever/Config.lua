@@ -24,6 +24,11 @@ UIForeverConfig.elvui = {
   { "actionbar.bar2.buttons", 9 },
   { "actionbar.bar2.buttonsPerRow", 9 },
   { "actionbar.bar2.showGrid", false },
+  -- Barra 6 (slots 61 a 66: tracks, Beast Lore e Attack_Speed, so clique) desligada em
+  -- 2026-12-13 (dono: "Tem uma barra de habilidades de pet orfa aqui, retire-a"): ela ficava no
+  -- canto onde hoje esta a janela Total do Skada, por tras do titulo. O tracking sai pela roda
+  -- do YaHT. Para voltar: true aqui, outro lugar no mover ElvAB_6 e /reload.
+  { "actionbar.bar6.enabled", false },
   { "actionbar.bar6.buttonSize", 30 },
   { "actionbar.bar6.showGrid", false },
   -- Barra de recargas da rotacao (dono, 2026-11-06, noite: "uma barra com as
@@ -370,7 +375,7 @@ UIForeverConfig.teclas = {
 
 -- 4. O que fica em cada botao, por classe. Slot = numero da acao:
 -- barra 1 = 1 a 12, barra 2 (rodape) = 13 a 21, barra 3 = 25 a 36,
--- barra 6 (acima do chat da direita, so clique) = 61 a 66.
+-- barra 6 (so clique; desligada em 2026-12-13, secao 1) = 61 a 66.
 -- { macro = "nome" } usa a macro se ela existir; { magia = "nome" } usa a magia
 -- se o personagem ja a conhece (nome em ingles, cliente enUS). Os dois juntos:
 -- a macro vence; com espera = true (0.7.0), a macro so entra quando a magia ja e
@@ -696,6 +701,11 @@ UIForeverConfig.skadaJanelas = {
     tamanhoBotao = 13,
     espacoBotao = 2,
     margemBotao = 6,
+    -- Nome inteiro e titulo em uma linha (0.12.0). A linha tem 162 unidades livres para nome e
+    -- numero; "Hexumlite Bull" ocupa umas 80 e "1.2K (999.9K)" umas 75, em 12.
+    larguraDpsDano = 76,       -- coluna do numero no modo modoTotal
+    larguraDps = 44,           -- coluna do numero no modo modoAtual
+    titulo = "DPS",            -- no lugar do nome do modo: "DPS: Current fight", "DPS: Total"
   },
 }
 
