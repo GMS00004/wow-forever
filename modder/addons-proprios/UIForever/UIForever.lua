@@ -540,8 +540,10 @@ SlashCmdList.UIFOREVER = function(texto)
   local comando = string.lower(string.match(texto or "", "^%s*(%S*)") or "")
   if comando == "bars" then
     aplicarLayout()
+  elseif comando == "hud" then
+    UIForever_AlternarHUD()
   else
-    msg("commands: /uif bars (apply the class button layout once)")
+    msg("commands: /uif bars (apply the class button layout once), /uif hud (hide or show the HUD, same as Ctrl+H)")
   end
 end
 
@@ -1186,6 +1188,495 @@ local function instalarDragao()
 end
 
 ---------------------------------------------------------------------------
+-- 12. RestedXP menor (0.8.0, pedido do dono em 2026-12-12)
+---------------------------------------------------------------------------
+-- O RestedXP guarda as opcoes num AceDB: RXPSettings.profiles[<perfil>] e a propria
+-- tabela viva do perfil, e RXPSettings.profileKeys diz qual perfil e de cada
+-- personagem. O RestedXP carrega antes (ordem alfabetica) e so le a escala e a altura
+-- quando monta a janela (RXPGuides.lua:1610 e GuideWindow.lua:1870), entao gravar no
+-- ADDON_LOADED do UIForever basta. Na passagem tardia (2 s depois de entrar no mundo)
+-- o que ainda nao valeu e aplicado direto no RXPFrame, que e um quadro comum.
+-- Cada valor so e gravado quando muda no Config.lua (controle em UIForeverDB.rxp).
+
+local function perfilRXP()
+  local sv = _G.RXPSettings
+  if type(sv) ~= "table" or type(sv.profiles) ~= "table" then return nil end
+  local nome = UnitName and UnitName("player")
+  if type(nome) ~= "string" or nome == "" then return nil end
+  local chave
+  for dono, perfil in pairs(type(sv.profileKeys) == "table" and sv.profileKeys or {}) do
+    if dono == nome or string.sub(dono, 1, #nome + 3) == nome .. " - " then chave = perfil end
+  end
+  if not chave or type(sv.profiles[chave]) ~= "table" then return nil end
+  return sv.profiles[chave], chave
+end
+
+local function aplicarRXP(tarde)
+  local c = cfg.rxp
+  if not (c and c.ligado and type(c.valores) == "table") then return end
+  local perfil, chave = perfilRXP()
+  if not perfil then
+    if tarde and _G.RXPFrame then registrar("rxp: perfil nao encontrado") end
+    return
+  end
+  UIForeverDB.rxp = UIForeverDB.rxp or {}
+  UIForeverDB.rxp[chave] = UIForeverDB.rxp[chave] or {}
+  local feito = UIForeverDB.rxp[chave]
+  local mudou = {}
+  for _, par in ipairs(c.valores) do
+    local nome, valor = par[1], par[2]
+    if feito[nome] ~= serializar(valor) then
+      mudou[#mudou + 1] = nome .. " " .. tostring(perfil[nome]) .. " -> " .. tostring(valor)
+      perfil[nome] = valor
+      feito[nome] = serializar(valor)
+    end
+  end
+  if #mudou > 0 then registrar("rxp (" .. chave .. "): " .. table.concat(mudou, ", ")) end
+  local q = _G.RXPFrame
+  if not (tarde and q and #mudou > 0) then return end
+  for _, par in ipairs(c.valores) do
+    if par[1] == "windowScale" and q.SetScale then q:SetScale(par[2]) end
+    if par[1] == "frameHeight" and q.SetHeight then q:SetHeight(par[2]) end
+  end
+end
+
+---------------------------------------------------------------------------
+-- 13. Esconder a HUD (0.8.0, pedido do dono em 2026-12-12)
+---------------------------------------------------------------------------
+-- Ctrl+H (UIForeverConfig.teclas) clica no botao UIForeverHUDBotao; /uif hud faz o
+-- mesmo. Dois caminhos:
+-- a) ElvUI: tudo o que ele desenha pende do ElvUIParent (Core.lua:194), que tem
+--    botoes seguros dentro. O UIForever registra nele o controle de visibilidade da
+--    propria Blizzard (RegisterStateDriver, o mesmo que o ElvUI usa nas barras), fora
+--    de combate, com a regra "[combat] show; hide": some de verdade (sem clique nem
+--    tooltip fantasma) e o jogo o devolve sozinho em combate, mesmo que este codigo
+--    nao consiga. As teclas das barras continuam valendo com a barra escondida.
+-- b) O resto: os filhos do UIParent visiveis no instante da tecla (a foto). Janela
+--    sob demanda fica fora da foto (UIPanelWindows, UISpecialFrames, tooltips e as
+--    camadas de dialogo), e nada aberto depois e tocado. Quadro de addon, comum e
+--    com tamanho, e escondido (Hide); quadro da Blizzard, seguro, sem nome ou de tela
+--    inteira so fica transparente (SetAlpha), para nao rodar codigo da Blizzard a
+--    partir de addon nem parar o OnUpdate de quem usa o quadro como relogio.
+-- Entrar em combate desliga o modo (PLAYER_REGEN_DISABLED chega antes da trava) e a
+-- HUD fica ate o dono apertar de novo. Nada disto fica gravado: /reload devolve tudo.
+
+local hud = { ligada = false, quadros = {}, elvPendente = false }
+local fHud = CreateFrame("Frame")
+local CAMADAS_JANELA = { DIALOG = true, FULLSCREEN = true, FULLSCREEN_DIALOG = true, TOOLTIP = true }
+
+local function nomesEspeciais()
+  local t = {}
+  for _, nome in ipairs(type(UISpecialFrames) == "table" and UISpecialFrames or {}) do t[nome] = true end
+  for _, nome in ipairs((cfg.hud and cfg.hud.manter) or {}) do t[nome] = true end
+  return t
+end
+
+-- devolve "esconder", "alfa" ou nil (fica como esta)
+local function modoDoQuadro(q, especiais, larguraTela, alturaTela)
+  if q.IsForbidden and q:IsForbidden() then return nil end
+  if q == _G.ElvUIParent or q == fHud then return nil end
+  if not q:IsShown() or q:GetAlpha() <= 0.01 then return nil end
+  local nome = q:GetName()
+  if nome and (especiais[nome] or (type(UIPanelWindows) == "table" and UIPanelWindows[nome])) then return nil end
+  if CAMADAS_JANELA[q:GetFrameStrata() or ""] then return nil end
+  if q.IsObjectType and q:IsObjectType("GameTooltip") then return nil end
+  if not nome or q:IsProtected() or issecurevariable(_G, nome) then return "alfa" end
+  local l, a = q:GetWidth() or 0, q:GetHeight() or 0
+  if q:GetNumPoints() == 0 or l <= 1 or a <= 1 then return "alfa" end
+  if l >= larguraTela * 0.9 and a >= alturaTela * 0.9 then return "alfa" end
+  return "esconder"
+end
+
+local function manterEscondido()
+  if not hud.ligada or emCombate() then return end
+  for _, item in ipairs(hud.quadros) do
+    local q = item.q
+    if item.modo == "esconder" then
+      if q:IsShown() then q:Hide() end
+    elseif q:GetAlpha() > 0.01 then
+      q:SetAlpha(0)
+    end
+  end
+end
+
+local function mostrarElvUI()
+  local pai = _G.ElvUIParent
+  if not pai then return end
+  if emCombate() then hud.elvPendente = true; return end -- em combate o proprio controle mostra
+  hud.elvPendente = false
+  UnregisterStateDriver(pai, "visibility")
+  pai:Show()
+end
+
+local function mostrarHUD(motivo)
+  if not hud.ligada then return end
+  hud.ligada = false
+  fHud:SetScript("OnUpdate", nil)
+  for _, item in ipairs(hud.quadros) do
+    if item.modo == "esconder" then pcall(item.q.Show, item.q) else pcall(item.q.SetAlpha, item.q, item.alfa) end
+  end
+  hud.quadros = {}
+  local ok, erro = pcall(mostrarElvUI)
+  if not ok then hud.elvPendente = true; registrar("hud: erro ao devolver o ElvUI: " .. tostring(erro)) end
+  registrar("hud: de volta (" .. tostring(motivo) .. ")")
+end
+
+local function esconderHUD()
+  if hud.ligada then return end
+  if emCombate() then msg("HUD: not in combat."); return end
+  local especiais = nomesEspeciais()
+  local larguraTela, alturaTela = UIParent:GetWidth(), UIParent:GetHeight()
+  local escondidos, alfas = {}, 0
+  hud.quadros = {}
+  hud.ligada = true -- antes do laco: se algo falhar no meio, o mostrarHUD desfaz o que ja foi feito
+  for _, q in ipairs({ UIParent:GetChildren() }) do
+    local ok, modo = pcall(modoDoQuadro, q, especiais, larguraTela, alturaTela)
+    if ok and modo then
+      hud.quadros[#hud.quadros + 1] = { q = q, modo = modo, alfa = q:GetAlpha() }
+      if modo == "esconder" then
+        escondidos[#escondidos + 1] = q:GetName()
+        q:Hide()
+      else
+        alfas = alfas + 1
+        q:SetAlpha(0)
+      end
+    end
+  end
+  if _G.ElvUIParent then RegisterStateDriver(_G.ElvUIParent, "visibility", "[combat] show; hide") end
+  local espera = 0
+  fHud:SetScript("OnUpdate", function(_, passou)
+    espera = espera + passou
+    if espera < 0.3 then return end
+    espera = 0
+    manterEscondido()
+  end)
+  registrar("hud: escondida (" .. #escondidos .. " quadros de addon, " .. alfas .. " transparentes): "
+    .. string.sub(table.concat(escondidos, " "), 1, 400))
+end
+
+local ultimaTroca = -1
+
+function UIForever_AlternarHUD()
+  if not (cfg.hud and cfg.hud.ligado) then return end
+  -- a tecla pode chegar duas vezes (apertar e soltar): uma troca a cada 0,3 s
+  local agora = GetTime and GetTime()
+  if agora then
+    if agora - ultimaTroca < 0.3 then return end
+    ultimaTroca = agora
+  end
+  local ok, erro
+  if hud.ligada then ok, erro = pcall(mostrarHUD, "tecla") else ok, erro = pcall(esconderHUD) end
+  if not ok then
+    registrar("hud: erro: " .. tostring(erro))
+    pcall(mostrarHUD, "erro")
+  end
+end
+
+-- sem pai (fica fora da foto) e sem desenho: so recebe o clique da tecla
+local botaoHud = CreateFrame("Button", "UIForeverHUDBotao")
+botaoHud:SetScript("OnClick", function() UIForever_AlternarHUD() end)
+
+---------------------------------------------------------------------------
+-- 14. Retrato das barras (0.8.0): so leitura, para o modder propor o layout
+---------------------------------------------------------------------------
+
+local function gravarRetrato()
+  if not cfg.retrato or emCombate() then return end
+  local r = { quando = date("%Y-%m-%d %H:%M:%S"), slots = {}, pet = {}, magias = {}, macros = {} }
+  r.classe = select(2, UnitClass("player"))
+  r.nivel = UnitLevel("player")
+  for slot = 1, 72 do
+    local tipo, nome, id = acaoNoSlot(slot)
+    if tipo then
+      if tipo == "item" and C_Item and C_Item.GetItemNameByID then nome = C_Item.GetItemNameByID(id) end
+      r.slots[slot] = tipo .. ":" .. tostring(nome or id)
+    end
+  end
+  if GetPetActionInfo then
+    for i = 1, 10 do
+      local nome = GetPetActionInfo(i)
+      if nome then r.pet[i] = tostring(nome) end
+    end
+  end
+  for nome in pairs(magiasConhecidas()) do r.magias[#r.magias + 1] = nome end
+  table.sort(r.magias)
+  if GetNumMacros and GetMacroInfo then
+    local daConta, doPersonagem = GetNumMacros()
+    local base = MAX_ACCOUNT_MACROS or 120
+    for i = 1, (daConta or 0) do
+      local nome, _, corpo = GetMacroInfo(i)
+      if nome then r.macros[#r.macros + 1] = { nome = nome, corpo = corpo, de = "conta" } end
+    end
+    for i = base + 1, base + (doPersonagem or 0) do
+      local nome, _, corpo = GetMacroInfo(i)
+      if nome then r.macros[#r.macros + 1] = { nome = nome, corpo = corpo, de = "personagem" } end
+    end
+  end
+  UIForeverCharDB.retrato = r
+end
+
+---------------------------------------------------------------------------
+-- 15. Convite de um clique na janela de LFG (0.8.0, pedido do dono em 2026-12-12)
+---------------------------------------------------------------------------
+-- "quero um botao de que se aparecer um tanque (ou qq outra classe q eu quiser), eu o
+-- convite em 1 click spammado". A janela e a da Blizzard (LFGBrowseFrame, addon
+-- Blizzard_GroupFinder_VanillaStyle; o Forever Guide so poe filtros por cima). O botao
+-- nativo "Group Invite" chama C_PartyInfo.InviteUnit(leaderName) para o anuncio
+-- selecionado de um jogador sozinho (Blizzard_LFGVanilla_Browse.lua,
+-- LFGBrowseUtil_GetInviteActionForResult). Este botao faz a mesma chamada, uma por
+-- clique do dono, para o primeiro anuncio de jogador sozinho que tenha o papel ou a
+-- classe escolhidos (lfgRoles, assignedRole e classFilename de
+-- C_LFGList.GetSearchResultPlayerInfo). Nada e convidado sem clique. Clique direito
+-- escolhe quem procurar. Quem ja foi convidado fica de fora por
+-- UIForeverConfig.convite.repetirDepois segundos, para o clique seguinte ir ao proximo.
+-- Os dados do LFG viram valor secreto durante a trava de mensagens de chat
+-- (SecretInChatMessagingLockdown): nesse caso o botao mostra "n/a" e nao convida.
+
+local convite = { botao = nil, convidados = {}, tinha = false }
+local PAPEIS = { { "TANK", "Tank", "tank" }, { "HEALER", "Healer", "healer" }, { "DAMAGER", "Damage", "dps" } }
+local CLASSES = {
+  { "WARRIOR", "Warrior" }, { "PALADIN", "Paladin" }, { "HUNTER", "Hunter" }, { "ROGUE", "Rogue" },
+  { "PRIEST", "Priest" }, { "SHAMAN", "Shaman" }, { "MAGE", "Mage" }, { "WARLOCK", "Warlock" },
+  { "DRUID", "Druid" },
+}
+
+local function simples(v)
+  return not (issecretvalue and issecretvalue(v))
+end
+
+local function escolhaConvite()
+  UIForeverDB.convite = UIForeverDB.convite or { tipo = "papel", valor = "TANK" }
+  return UIForeverDB.convite
+end
+
+local function rotuloEscolha()
+  local e = escolhaConvite()
+  for _, p in ipairs(PAPEIS) do
+    if e.tipo == "papel" and p[1] == e.valor then return p[2] end
+  end
+  for _, c in ipairs(CLASSES) do
+    if e.tipo == "classe" and c[1] == e.valor then return c[2] end
+  end
+  return "?"
+end
+
+local function serveAoConvite(membro, e)
+  if e.tipo == "classe" then
+    local classe = membro.classFilename
+    return simples(classe) and classe == e.valor
+  end
+  local chave = "dps"
+  for _, p in ipairs(PAPEIS) do
+    if p[1] == e.valor then chave = p[3] end
+  end
+  local papeis = membro.lfgRoles
+  if simples(papeis) and type(papeis) == "table" then
+    local marcado = papeis[chave]
+    if simples(marcado) and marcado == true then return true end
+  end
+  local dado = membro.assignedRole
+  return simples(dado) and dado == e.valor
+end
+
+-- anuncios de jogador sozinho que servem, na ordem da busca: { nome, nivel }
+local function candidatosAoConvite()
+  local lista = {}
+  if not (C_LFGList and C_LFGList.GetFilteredSearchResults and C_LFGList.GetSearchResultInfo
+    and C_LFGList.GetSearchResultPlayerInfo) then return lista end
+  local _, ids = C_LFGList.GetFilteredSearchResults()
+  if not simples(ids) or type(ids) ~= "table" then return lista end
+  local e = escolhaConvite()
+  local agora = GetTime()
+  local repetir = (cfg.convite and cfg.convite.repetirDepois) or 60
+  for _, id in ipairs(ids) do
+    local info = C_LFGList.GetSearchResultInfo(id)
+    if simples(info) and type(info) == "table" then
+      local nome, membros, fora, eu = info.leaderName, info.numMembers, info.isDelisted, info.hasSelf
+      if simples(nome) and simples(membros) and simples(fora) and simples(eu)
+        and type(nome) == "string" and nome ~= "" and membros == 1 and not fora and not eu then
+        local membro = C_LFGList.GetSearchResultPlayerInfo(id, 1)
+        if simples(membro) and type(membro) == "table" and serveAoConvite(membro, e) then
+          local quando = convite.convidados[nome]
+          if not quando or agora - quando > repetir then
+            local nivel = membro.level
+            lista[#lista + 1] = { nome = nome, nivel = simples(nivel) and nivel or nil }
+          end
+        end
+      end
+    end
+  end
+  return lista
+end
+
+local function atualizarBotaoConvite()
+  local b = convite.botao
+  if not (b and b:IsVisible()) then return end
+  local quem = rotuloEscolha()
+  local ok, lista = pcall(candidatosAoConvite)
+  if not ok then
+    b.proximo = nil
+    b:SetText("Invite " .. quem .. ": n/a")
+    return
+  end
+  local lider = not IsInGroup() or UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")
+  if lider and #lista > 0 then
+    local p = lista[1]
+    b.proximo = p.nome
+    b:SetText("Invite " .. quem .. ": " .. p.nome .. (p.nivel and (" " .. p.nivel) or "")
+      .. (#lista > 1 and (" +" .. (#lista - 1)) or ""))
+    if not convite.tinha and cfg.convite.som and PlaySound then
+      pcall(PlaySound, (SOUNDKIT and SOUNDKIT.READY_CHECK) or 8960)
+    end
+    convite.tinha = true
+  else
+    b.proximo = nil
+    b:SetText(lider and ("No " .. quem .. " listed") or "Not the group leader")
+    convite.tinha = false
+  end
+end
+
+local function definirEscolhaConvite(tipo, valor)
+  local e = escolhaConvite()
+  e.tipo, e.valor = tipo, valor
+  convite.tinha = false
+  atualizarBotaoConvite()
+end
+
+local function abrirMenuConvite(dono)
+  local ok = MenuUtil and MenuUtil.CreateContextMenu and pcall(MenuUtil.CreateContextMenu, dono, function(_, raiz)
+    raiz:CreateTitle("Invite who?")
+    for _, p in ipairs(PAPEIS) do
+      raiz:CreateRadio(p[2], function()
+        local e = escolhaConvite()
+        return e.tipo == "papel" and e.valor == p[1]
+      end, function() definirEscolhaConvite("papel", p[1]) end)
+    end
+    raiz:CreateDivider()
+    for _, c in ipairs(CLASSES) do
+      raiz:CreateRadio(c[2], function()
+        local e = escolhaConvite()
+        return e.tipo == "classe" and e.valor == c[1]
+      end, function() definirEscolhaConvite("classe", c[1]) end)
+    end
+  end)
+  if ok then return end
+  -- reserva, se o menu da Blizzard faltar: o clique direito gira entre os tres papeis
+  local e = escolhaConvite()
+  local proximo = 1
+  for i, p in ipairs(PAPEIS) do
+    if e.tipo == "papel" and p[1] == e.valor then proximo = (i % #PAPEIS) + 1 end
+  end
+  definirEscolhaConvite("papel", PAPEIS[proximo][1])
+end
+
+local function instalarConvite()
+  if convite.botao or not UIForeverDB or not (cfg.convite and cfg.convite.ligado) then return end
+  local quadro = _G.LFGBrowseFrame
+  if not quadro then return end
+  local b = CreateFrame("Button", "UIForeverConviteBotao", quadro, "UIPanelButtonTemplate")
+  local ancora = quadro.GroupInviteButton
+  if ancora then
+    b:SetPoint("RIGHT", ancora, "LEFT", -6, 0)
+    b:SetSize(cfg.convite.largura or 180, ancora:GetHeight() or 22)
+  else
+    b:SetPoint("BOTTOM", quadro, "BOTTOM", 0, 8)
+    b:SetSize(cfg.convite.largura or 180, 22)
+  end
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:SetScript("OnClick", function(self, botao)
+    if botao == "RightButton" then abrirMenuConvite(self); return end
+    atualizarBotaoConvite() -- recalcula na hora do clique
+    local nome = self.proximo
+    if not nome then return end
+    convite.convidados[nome] = GetTime()
+    local ok, erro = pcall(C_PartyInfo.InviteUnit, nome)
+    registrar("convite: " .. rotuloEscolha() .. (ok and " enviado" or (" erro " .. tostring(erro))))
+    atualizarBotaoConvite()
+  end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("Invite the next " .. rotuloEscolha())
+    GameTooltip:AddLine("Left click: one invite per click.", 1, 1, 1)
+    GameTooltip:AddLine("Right click: choose a role or a class.", 1, 1, 1)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  b:SetScript("OnShow", atualizarBotaoConvite)
+  local espera = 0
+  b:SetScript("OnUpdate", function(_, passou)
+    espera = espera + passou
+    if espera < 0.5 then return end
+    espera = 0
+    atualizarBotaoConvite()
+  end)
+  local S = E and E.GetModule and E:GetModule("Skins", true)
+  if S and S.HandleButton then pcall(S.HandleButton, S, b) end
+  convite.botao = b
+  registrar("convite: botao criado" .. (ancora and "" or " (sem a ancora do Group Invite)"))
+  atualizarBotaoConvite()
+end
+
+---------------------------------------------------------------------------
+-- 16. Placas de nome de gente amiga so onde o dono quer (pedido do dono em 2026-12-12)
+---------------------------------------------------------------------------
+-- Em cidade e no mundo aberto as placas de jogadores e NPCs amigos viram dezenas
+-- de barras de vida sobre a tela; em dungeon o dono gosta delas. Este bloco liga
+-- os dois CVars (nameplateShowFriendlyPlayers e nameplateShowFriendlyNpcs) quando
+-- o tipo de instancia esta em cfg.placasAmigas.ondeMostrar e desliga fora dela.
+-- As condicoes de ambiente do ElvUI nao servem: usam nameplateShowFriends, que
+-- nao existe na lista de CVars do Forever. Mudar CVar de placa em combate e
+-- recusado, entao fica pendente para o PLAYER_REGEN_ENABLED.
+local placasPendentes = false
+
+local function aplicarPlacasAmigas()
+  local c = cfg.placasAmigas
+  if not (c and c.ligado) then return end
+  if emCombate() then placasPendentes = true; return end
+  placasPendentes = false
+  local _, tipo = IsInInstance()
+  local mostrar = (tipo and c.ondeMostrar and c.ondeMostrar[tipo]) and "1" or "0"
+  local gravar = (C_CVar and C_CVar.SetCVar) or SetCVar
+  if not gravar then return end
+  local mudou = {}
+  for _, nome in ipairs({ "nameplateShowFriendlyPlayers", "nameplateShowFriendlyNpcs" }) do
+    if lerCVar(nome) ~= mostrar then
+      pcall(gravar, nome, mostrar)
+      mudou[#mudou + 1] = nome
+    end
+  end
+  if #mudou > 0 then
+    registrar("placas amigas " .. (mostrar == "1" and "ligadas" or "desligadas") .. " (instancia: " .. tostring(tipo) .. ")")
+  end
+end
+
+---------------------------------------------------------------------------
+-- 17. Nome dourado nos NPCs elite (pedido do dono em 2026-12-12)
+---------------------------------------------------------------------------
+-- O dono engajava elites sem perceber. Tag [uifelite] do ElvUI: devolve o codigo de cor
+-- dourada (cfg.eliteNome.cor) quando o NPC e elite, raro elite ou chefe do mundo, e nada
+-- no resto. Colocada depois de [reactioncolor] no formato do nome da placa, ela repinta so o
+-- texto do nome; a barra nao muda, e neutro (amarelo) e hostil (vermelho) seguem como eram.
+-- A [classificationcolor] do proprio ElvUI nao serve: pinta de laranja e de vermelho.
+local function registrarTagElite()
+  local c = cfg.eliteNome
+  if not (c and c.ligado) then return end
+  if not (E and type(E.AddTag) == "function") then
+    registrar("tag do elite: E:AddTag indisponivel")
+    return
+  end
+  local codigo = "|cFF" .. tostring(c.cor or "FF9F1C")
+  -- a tag roda num ambiente proprio do oUF: guarda a funcao como valor, sem depender de global
+  local classificacao = UnitClassification
+  E:AddTag("uifelite", "UNIT_CLASSIFICATION_CHANGED", function(unit)
+    local cls = classificacao(unit)
+    if cls == "elite" or cls == "rareelite" or cls == "worldboss" then
+      return codigo
+    end
+  end)
+  registrar("tag do elite registrada")
+end
+
+---------------------------------------------------------------------------
 -- Eventos
 ---------------------------------------------------------------------------
 
@@ -1196,6 +1687,8 @@ end
 registrarEvento("ADDON_LOADED")
 registrarEvento("PLAYER_ENTERING_WORLD")
 registrarEvento("PLAYER_REGEN_ENABLED")
+registrarEvento("PLAYER_REGEN_DISABLED")
+registrarEvento("ZONE_CHANGED_NEW_AREA")
 registrarEvento("UPDATE_MACROS")
 registrarEvento("SPELLS_CHANGED")
 -- LEARNED_SPELL_IN_TAB nao existe no Forever (Events.lua); o LEARNED_SPELL_IN_SKILL_LINE abaixo cobre
@@ -1206,11 +1699,17 @@ local entrou = false
 
 f:SetScript("OnEvent", function(_, evento, arg1)
   if evento == "ADDON_LOADED" then
-    if arg1 ~= NOME then return end
+    if arg1 ~= NOME then
+      -- a janela de LFG da Blizzard pode carregar depois: o botao de convite entra quando ela existir
+      if entrou then pcall(instalarConvite) end
+      return
+    end
     UIForeverDB = UIForeverDB or {}
     UIForeverCharDB = UIForeverCharDB or {}
     E = ElvUI and ElvUI[1]
     if E then
+      local okT, erroT = pcall(registrarTagElite)
+      if not okT then registrar("erro na tag do elite: " .. tostring(erroT)) end
       local ok, erro = pcall(prepararPerfilElvUI)
       if not ok then registrar("erro no perfil do ElvUI: " .. tostring(erro)) end
       pcall(instalarGanchosChat)
@@ -1225,8 +1724,16 @@ f:SetScript("OnEvent", function(_, evento, arg1)
     end
     local okQ, erroQ = pcall(aplicarQuestie, false)
     if not okQ then registrar("erro no questie: " .. tostring(erroQ)) end
+    local okR, erroR = pcall(aplicarRXP, false)
+    if not okR then registrar("erro no rxp: " .. tostring(erroR)) end
+
+  elseif evento == "ZONE_CHANGED_NEW_AREA" then
+    if entrou then depois(1, aplicarPlacasAmigas) end
 
   elseif evento == "PLAYER_ENTERING_WORLD" then
+    -- toda entrada no mundo (login, /reload, dungeon): as placas amigas seguem o ambiente.
+    -- 2 s depois, para valer sobre o que o ElvUI grava ao entrar.
+    depois(2, aplicarPlacasAmigas)
     if entrou then return end
     entrou = true
     depois(2, function()
@@ -1248,6 +1755,10 @@ f:SetScript("OnEvent", function(_, evento, arg1)
       if not okQ then registrar("erro no questie: " .. tostring(erroQ)) end
       local okD, erroD = pcall(instalarDragao)
       if not okD then registrar("erro no dragao do elite: " .. tostring(erroD)) end
+      local okR, erroR = pcall(aplicarRXP, true)
+      if not okR then registrar("erro no rxp: " .. tostring(erroR)) end
+      local okC, erroC = pcall(instalarConvite)
+      if not okC then registrar("erro no botao de convite: " .. tostring(erroC)) end
       if (UIForeverCharDB.resumo or 0) > 0 then
         msg("layout do ElvUI aplicado (" .. UIForeverCharDB.resumo .. " ajustes).")
         UIForeverCharDB.resumo = 0
@@ -1263,14 +1774,23 @@ f:SetScript("OnEvent", function(_, evento, arg1)
       aplicarMargem()
     end))
 
+  elseif evento == "PLAYER_REGEN_DISABLED" then
+    -- chega antes da trava de combate: a HUD escondida volta e fica
+    if hud.ligada then pcall(mostrarHUD, "combate") end
+
   elseif evento == "PLAYER_REGEN_ENABLED" then
+    if hud.elvPendente then pcall(mostrarElvUI) end
     if teclasPendentes then aplicarTeclas() end
     if cvarsPendentes then aplicarCVars() end
+    if placasPendentes then aplicarPlacasAmigas() end
     if barrasPendentes then agendarBarras() end
     if margemPendente then agendarMargem() end
     if chatPendente then agendarChat() end
 
   elseif evento == "PLAYER_LOGOUT" then
+    if hud.ligada then pcall(mostrarHUD, "saida") end
+    local okRet, erroRet = pcall(gravarRetrato)
+    if not okRet then registrar("erro no retrato: " .. tostring(erroRet)) end
     if UIForeverDB.mmGrande and E and E.db and E.db.general and E.db.general.minimap then
       E.db.general.minimap.scale = UIForeverDB.mmNormal or 1
       UIForeverDB.mmGrande = false

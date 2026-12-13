@@ -100,6 +100,23 @@ UIForeverConfig.elvui = {
   -- (apagar a linha nao desfaz: o UIForever nao restaura valor de linha removida).
   { "databars.threat.enable", false },
   { "movers.TooltipMover", "BOTTOMRIGHT,ElvUIParent,BOTTOMRIGHT,-4,88" },
+  -- Terceira barra do centro (0.8.0, dono, 2026-12-12: "preciso de uma terceira action
+  -- bar", "nesse espaco abaixo das duas"). Barra 4 do ElvUI (pagina 4, slots 37 a 48,
+  -- MULTIACTIONBAR4BUTTON em ActionBars.lua:92), que estava desligada na lateral direita:
+  -- vira a terceira linha, 36 abaixo da barra 3 (34 do botao mais 2 de folga, como da 1
+  -- para a 3). Teclas na secao 3 (Alt + as 12 da barra 1). point = BOTTOMLEFT e o padrao
+  -- das barras 1 e 3 (o da 4 e TOPRIGHT, de barra vertical). A grade fica a mostra
+  -- enquanto a barra nao tiver plano, senao ela nasce invisivel. Slots fora de
+  -- UIForeverConfig.gerenciados: o UIForever nao poe nem tira nada deles.
+  -- Para desfazer: enabled = false aqui e /reload (apagar as linhas nao desfaz).
+  { "actionbar.bar4.enabled", true },
+  { "actionbar.bar4.buttons", 12 },
+  { "actionbar.bar4.buttonsPerRow", 12 },
+  { "actionbar.bar4.buttonSize", 34 },
+  { "actionbar.bar4.point", "BOTTOMLEFT" },
+  { "actionbar.bar4.backdrop", false },
+  { "actionbar.bar4.showGrid", true },
+  { "movers.ElvAB_4", "BOTTOM,ElvUIParent,BOTTOM,0,103" },
 }
 
 -- 1b. Numeros em Expressway (pedido do dono em 2026-11-06: o 5 parecia 6 e o 6
@@ -246,6 +263,38 @@ for _, placa in ipairs({ "FRIENDLY_PLAYER", "FRIENDLY_NPC", "ENEMY_PLAYER", "ENE
   numero("nameplates.units." .. placa .. ".level.fontSize", NUMEROS.tamanhoPlaca, 11)
 end
 
+-- Elite nas placas de nome dos inimigos, sem precisar clicar nem olhar o retrato
+-- (pedido do dono em 2026-12-12: "estou dando engage em mobs de elite sem perceber, e isso
+-- ja me custou algumas mortes"). O unico sinal que havia era o "+" verde pequeno depois do
+-- nivel. Agora, em todo NPC inimigo elite, raro elite ou chefe do mundo: (1) o dragao do
+-- ElvUI ao lado da barra, grande; (2) o NOME em dourado (so o texto do nome, a barra nao
+-- muda, para nao confundir com mob neutro, em amarelo, nem com hostil, em vermelho).
+-- O dourado e a tag [uifelite], registrada pelo UIForever (secao 17 do motor); mob comum
+-- nao ganha nada e fica com a cor de reacao de sempre. A cor e ambar, de proposito mais
+-- laranja que o amarelo do neutro (E6B300), para nao se confundirem; troque em eliteNome.cor.
+-- Para voltar: eliteNome.ligado = false, eliteIcon.enable = false e o formato
+-- [reactioncolor][name], e /reload.
+UIForeverConfig.eliteNome = { ligado = true, cor = "FF9F1C" }
+table.insert(UIForeverConfig.elvui, { "nameplates.units.ENEMY_NPC.eliteIcon.enable", true })
+table.insert(UIForeverConfig.elvui, { "nameplates.units.ENEMY_NPC.eliteIcon.size", 32 })
+table.insert(UIForeverConfig.elvui, { "nameplates.units.ENEMY_NPC.eliteIcon.position", "LEFT" })
+table.insert(UIForeverConfig.elvui, { "nameplates.units.ENEMY_NPC.eliteIcon.xOffset", -2 })
+table.insert(UIForeverConfig.elvui, { "nameplates.units.ENEMY_NPC.eliteIcon.yOffset", 0 })
+table.insert(UIForeverConfig.elvui, { "nameplates.units.ENEMY_NPC.name.format",
+  "[reactioncolor][uifelite][name]" })
+
+-- Placas de nome de jogadores e NPCs amigos (nome, nivel e barra de vida): sem elas na
+-- cidade e no mundo aberto, onde eram dezenas de barras sobre a tela (print do dono em
+-- 2026-12-12: "spam cabuloso de barras de HP"); com elas nos tipos de instancia abaixo
+-- (o dono gosta delas em dungeon). Inimigo segue com placa em todo lugar. Tipos do
+-- IsInInstance: party (dungeon), raid, pvp (campo de batalha), arena, scenario.
+-- O UIForever liga e desliga os CVars nameplateShowFriendlyPlayers e
+-- nameplateShowFriendlyNpcs a cada entrada no mundo (UIForever.lua, secao 16).
+UIForeverConfig.placasAmigas = {
+  ligado = true,
+  ondeMostrar = { party = true, raid = true, pvp = false, arena = true, scenario = true },
+}
+
 -- barra de vida do tooltip
 numero("tooltip.healthBar.font", NUMEROS.fonte, "PT Sans Narrow")
 
@@ -296,6 +345,23 @@ UIForeverConfig.teclas = {
   { "CTRL-X", "SITORSTAND" }, -- sentar e descer na agua (era o X); pedido do dono em 2026-11-05
 
   { "SHIFT-M", "UIFOREVER_MINIMAPA" },
+
+  -- Terceira barra (barra 4 do ElvUI, 0.8.0): Alt + as mesmas 12 teclas, na mesma
+  -- ordem das barras 1 e 3, para cada coluna da tela ser uma tecla fisica (decisao do
+  -- modder, a pedido do dono em 2026-12-12: "sem que eu mude muito o layout de minhas
+  -- maos"). Nenhuma dessas teclas tinha uso no bindings-cache da conta nem no do
+  -- Hexumlite. Custo: o Alt e a tecla padrao de "lancar em si mesmo", entao magia de
+  -- alvo amigo nesta linha vai sempre no proprio personagem.
+  { "ALT-1", "MULTIACTIONBAR4BUTTON1" }, { "ALT-2", "MULTIACTIONBAR4BUTTON2" },
+  { "ALT-3", "MULTIACTIONBAR4BUTTON3" }, { "ALT-4", "MULTIACTIONBAR4BUTTON4" },
+  { "ALT-5", "MULTIACTIONBAR4BUTTON5" }, { "ALT-6", "MULTIACTIONBAR4BUTTON6" },
+  { "ALT-Q", "MULTIACTIONBAR4BUTTON7" }, { "ALT-E", "MULTIACTIONBAR4BUTTON8" },
+  { "ALT-R", "MULTIACTIONBAR4BUTTON9" }, { "ALT-F", "MULTIACTIONBAR4BUTTON10" },
+  { "ALT-T", "MULTIACTIONBAR4BUTTON11" }, { "ALT-G", "MULTIACTIONBAR4BUTTON12" },
+
+  -- Ctrl+H esconde e devolve a HUD (secao 9). A tecla clica num botao sem desenho do
+  -- proprio UIForever, entao nao depende do Bindings.xml.
+  { "CTRL-H", "CLICK UIForeverHUDBotao:LeftButton" },
 
   -- J abre o GuiaForever (dono, 2026-11-05, noite); tira a J da janela de guilda,
   -- que continua no menu do jogo.
@@ -528,3 +594,44 @@ UIForeverConfig.questie = {
 -- x (para fora do retrato) e y (para cima) acertam a posicao depois de ver no
 -- jogo. Desligar: ligado = false e /reload.
 UIForeverConfig.elite = { ligado = true, escala = 1.0, x = 0, y = 0 }
+
+-- 9. Esconder a HUD (0.8.0, dono, 2026-12-12: "um botao para esconder toda a hud, e
+-- abrir apenas os dialogos, auction house, comercios, etc, on demand"). Ctrl+H (secao 3)
+-- ou /uif hud. Some o ElvUI inteiro e o que mais estiver na tela naquele instante; a
+-- janela aberta depois aparece normal. Ao entrar em combate a HUD volta e fica (escolha
+-- do dono). manter: nomes de quadros que nunca somem (ex.: "MinimapCluster").
+-- Desligar: ligado = false e /reload (a tecla passa a nao fazer nada).
+UIForeverConfig.hud = { ligado = true, manter = {} }
+
+-- 10. RestedXP menor (0.8.0, dono, 2026-12-12: "poderia ser menor e mais discreto,
+-- deixando em evidencia as informacoes que eu preciso saber sem necessitar de um
+-- tracker gigante de objetivos"). Chaves do perfil do RestedXP (SettingsPanel.lua):
+-- windowScale e a escala da janela (0.2 a 2); frameHeight e a altura da janela com a
+-- lista de proximos passos, e abaixo de 30 a lista some e ficam o cabecalho e os
+-- quadros do passo atual (GuideWindow.lua:2350). Cada valor so e gravado quando muda
+-- aqui; o que o dono mudar depois no jogo (opcoes do RestedXP, ou arrastando a borda
+-- da janela) fica. Para voltar: ligado = false, escala 1 nas opcoes do RestedXP e
+-- arrastar a borda de baixo da janela (os valores de antes ficam no diario).
+UIForeverConfig.rxp = {
+  ligado = true,
+  valores = {
+    { "windowScale", 0.8 },
+    { "frameHeight", 28 },
+  },
+}
+
+-- 11. Retrato das barras (0.8.0): a cada saida ou /reload o UIForever grava em
+-- UIForeverCharDB.retrato o que esta em cada botao (slots 1 a 72 e a barra do pet), as
+-- magias conhecidas e as macros, para o modder propor o layout a partir do que o dono
+-- tem de fato (os botoes sao do dono desde a 0.2.0 e nao ficam em disco). So leitura.
+UIForeverConfig.retrato = true
+
+-- 12. Convite de um clique na janela de LFG (0.8.0, dono, 2026-12-12: "quero um botao
+-- de que se aparecer um tanque (ou qq outra classe q eu quiser), eu o convite em 1 click
+-- spammado"). Botao ao lado do "Group Invite" da janela de LFG da Blizzard: cada clique
+-- convida o proximo jogador sozinho da lista com o papel ou a classe escolhidos (clique
+-- direito escolhe; a escolha fica em UIForeverDB.convite). som: toca o aviso de ready
+-- check quando aparece o primeiro que serve. repetirDepois: segundos ate o mesmo jogador
+-- poder ser convidado de novo. largura: do botao, em unidades da UI.
+-- Desligar: ligado = false e /reload.
+UIForeverConfig.convite = { ligado = true, som = true, repetirDepois = 60, largura = 180 }
