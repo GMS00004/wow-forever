@@ -208,6 +208,13 @@ $r = Invoke-Sv $e2.A 'Teste.lua' 'LeaPlusDB.Num=1'
 Assert-Igual 2 $r.Codigo 'duas contas: codigo 2'
 Assert-Verdade (Tem-LinhaLike $r.Saida 'PREREQ *') 'duas contas: linha PREREQ'
 
+# a pasta Account\SavedVariables do cliente (variaveis globais) nao e uma conta
+$e3 = New-AmbienteSv 'sv-globais'
+[void](New-Item -ItemType Directory -Path (Join-Path $e3.Ctx.WTF 'Account\SavedVariables') -Force)
+$r = Invoke-Sv $e3.A 'Teste.lua' 'LeaPlusDB.Num=1'
+Assert-Igual 0 $r.Codigo 'pasta global do cliente nao conta como conta: codigo 0'
+Assert-Verdade (Tem-LinhaLike $r.Saida 'SV arquivo=Teste.lua *') 'pasta global do cliente: previa normal'
+
 } finally {
     if (-not $Manter) { Remove-AmbientesTeste }
 }

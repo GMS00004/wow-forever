@@ -287,7 +287,9 @@ exit (Invoke-ScriptWow {
     $ctx = Get-WowContexto -Raiz $Raiz -Flavor $Flavor -Instalacao $Instalacao -Estado $Estado -Backups $Backups
     $contas = Join-Path $ctx.WTF 'Account'
     $dirsConta = @()
-    if (Test-Path -LiteralPath $contas -PathType Container) { $dirsConta = @(Get-ChildItem -LiteralPath $contas -Directory) }
+    # `Account\SavedVariables` (sem conta no nome) é a pasta das variáveis globais do próprio cliente,
+    # criada por ele depois de alguns logins (2026-12-12 no Avell, desde 2026-11-09): não é uma conta.
+    if (Test-Path -LiteralPath $contas -PathType Container) { $dirsConta = @(Get-ChildItem -LiteralPath $contas -Directory | Where-Object { $_.Name -ne 'SavedVariables' }) }
     if ($dirsConta.Count -eq 0) { Stop-Wow PREREQ 'nenhuma conta em WTF\Account: entre no jogo uma vez' }
     if ($dirsConta.Count -gt 1) { Stop-Wow PREREQ ('mais de uma conta em WTF\Account (' + (($dirsConta | ForEach-Object { $_.Name }) -join ', ') + '): o script só trabalha com uma') }
     $alvo = Join-Path (Join-Path $dirsConta[0].FullName 'SavedVariables') $Arquivo
