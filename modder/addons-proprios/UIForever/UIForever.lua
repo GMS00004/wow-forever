@@ -1723,6 +1723,29 @@ local function nomeDoModoDano()
   return "Damage"
 end
 
+local function acharModoSkada(S, nome)
+  local ok, lista = pcall(S.GetModes, S)
+  if not ok or type(lista) ~= "table" then return nil end
+  for _, m in ipairs(lista) do
+    if type(m) == "table" and type(m.GetName) == "function" then
+      local okN, n = pcall(m.GetName, m)
+      if okN and n == nome then return m end
+    end
+  end
+  return nil
+end
+
+-- Modos de leitura que o UIForever registrou no Skada nesta sessao (nome -> true).
+local modosSkadaProprios = {}
+
+-- Nome do modo de cada janela: o modo proprio (secao abaixo), se foi registrado, ou o Damage.
+local function modoDaJanela(ehTotal)
+  local c = cfg.skadaJanelas or {}
+  local nome = ehTotal and c.modoTotal or c.modoAtual
+  if c.modosDps and nome and modosSkadaProprios[nome] then return nome end
+  return nomeDoModoDano()
+end
+
 -- esquerda e topoFrame em unidades do UIParent; o titulo do Skada fica ACIMA do quadro, entao
 -- o quadro comeca um titulo abaixo do topo da janela nativa
 local function colocarJanelaSkada(win, esquerda, topoFrame, largura, alturaFundo)
@@ -1738,8 +1761,8 @@ local function colocarJanelaSkada(win, esquerda, topoFrame, largura, alturaFundo
   if win.display and win.display.ApplySettings then pcall(win.display.ApplySettings, win.display, win) end
 end
 
-local function mostrarSegmentoSkada(S, win, segmento)
-  local modo = nomeDoModoDano()
+local function mostrarSegmentoSkada(S, win, segmento, ehTotal)
+  local modo = modoDaJanela(ehTotal)
   win.db.set = segmento
   win.db.mode = modo
   pcall(S.RestoreView, S, win, segmento, modo)
@@ -1792,8 +1815,8 @@ local function montarSkada()
   local tituloAtual = (atual.db.title and atual.db.title.height) or 30
   colocarJanelaSkada(total, esquerda, topo - tituloTotal, largura, math.max(40, altura - tituloTotal))
   colocarJanelaSkada(atual, esquerda - largura - gap, topo - tituloAtual, largura, math.max(40, altura - tituloAtual))
-  mostrarSegmentoSkada(S, atual, "current")
-  mostrarSegmentoSkada(S, total, "total")
+  mostrarSegmentoSkada(S, atual, "current", false)
+  mostrarSegmentoSkada(S, total, "total", true)
 
   if c.resetarNaInstancia and S.db and S.db.profile then
     S.db.profile.reset = S.db.profile.reset or {}
@@ -1815,7 +1838,7 @@ local function manterTotalSkada()
   if not (c and c.ligado) then return end
   local S = _G.Skada
   if not (S and S.GetWindows and S.RestoreView) then return end
-  local modo = nomeDoModoDano()
+  local modo = modoDaJanela(true)
   for _, w in ipairs(S:GetWindows()) do
     if w.db and w.db.name == "Total" and w.selectedset ~= "total" then
       w.db.set = "total"
@@ -1838,6 +1861,143 @@ local function instalarGanchoSkada()
     local ok, erro = pcall(manterTotalSkada)
     if not ok then registrar("erro ao devolver a Total apos o reset: " .. tostring(erro)) end
   end)
+end
+
+-- Modos de leitura proprios (Config.lua, skadaJanelas). Usam o ModuleBase do Skada, o mesmo
+-- que o modo Damage dele usa para ler o medidor nativo: os valores de combate chegam como
+-- chegam ao Skada (secretos durante a luta) e so passam por string.format, como o proprio
+-- Skada faz; nada aqui compara, soma ou le um valor secreto.
+--   modoAtual: so o DPS (a barra enche pelo DPS);
+--   modoTotal: o DPS e, entre parenteses, o dano total, no mesmo texto da barra.
+local function criarModoSkada(S, MB, dano, nome, comDano)
+  local formato = (cfg.skadaJanelas and cfg.skadaJanelas.formatoTotal) or "%s (%s)"
+  local modo = {}
+  function modo:GetName() return nome end
+  function modo:Update(win, set)
+    local opcoes = {
+      damageType = 0, -- dano causado, o mesmo do modo Damage
+      valueKey = "amountPerSecond",
+      rateKey = "totalAmount",
+      includePercent = false,
+    }
+    if comDano then opcoes.columns = { true, true, false } end
+    MB:UpdatePlayerList(win, set, opcoes)
+    if not comDano then return end
+    local dados = win.dataset
+    if type(dados) ~= "table" then return end
+    for i = 1, #dados do
+      local d = dados[i]
+      if type(d) == "table" and d.valueText1 ~= nil and d.valueText2 ~= nil then
+        local ok, texto = pcall(string.format, formato, d.valueText1, d.valueText2)
+        if ok then d.valuetext = texto else d.valuetext = d.valueText1 end
+      end
+    end
+  end
+  local meta = dano.metadata or {}
+  modo.metadata = {
+    click1 = meta.click1, click2 = meta.click2, post_tooltip = meta.post_tooltip,
+    showspots = true, icon = meta.icon,
+  }
+  S:AddMode(modo, dano.category)
+  modosSkadaProprios[nome] = true
+  return modo
+end
+
+local function registrarModosSkada()
+  local c = cfg.skadaJanelas
+  if not (c and c.ligado and c.modosDps) then return end
+  local S = _G.Skada
+  local MB = S and S.ModuleBase
+  if not (S and S.AddMode and S.GetModes and S.NativeAPI and MB and MB.UpdatePlayerList) then
+    registrar("skada: sem AddMode/ModuleBase, modos DPS nao registrados")
+    return
+  end
+  local dano = acharModoSkada(S, nomeDoModoDano())
+  if not dano then
+    registrar("skada: modo Damage nao achado, modos DPS nao registrados")
+    return
+  end
+  for _, par in ipairs({ { c.modoAtual, false }, { c.modoTotal, true } }) do
+    local nome = par[1]
+    if type(nome) == "string" and nome ~= "" and not modosSkadaProprios[nome] then
+      if acharModoSkada(S, nome) then
+        registrar("skada: ja existe um modo chamado " .. nome .. "; o UIForever nao registrou o dele")
+      else
+        local ok, erro = pcall(criarModoSkada, S, MB, dano, nome, par[2])
+        registrar(ok and ("skada: modo " .. nome .. " registrado") or ("erro ao registrar o modo " .. nome .. ": " .. tostring(erro)))
+      end
+    end
+  end
+end
+
+-- Fonte do Skada nas duas janelas (barras, titulo e cabecalho das colunas), uma vez por
+-- personagem e por `estiloVersao`. As janelas que o dono criar depois ficam como ele quiser.
+local function aplicarFonteSkada(win, c)
+  local db = win.db
+  if not db then return end
+  db.barfont = c.fonte
+  db.barfontflags = c.contorno or ""
+  db.columnheaderfont = c.fonte
+  db.columnheaderfontflags = c.contorno or ""
+  db.title = db.title or {}
+  db.title.font = c.fonte
+  if win.display and win.display.ApplySettings then pcall(win.display.ApplySettings, win.display, win) end
+end
+
+local function estiloSkada()
+  local c = cfg.skadaJanelas
+  if not (c and c.ligado) then return end
+  if (UIForeverCharDB.skadaEstilo or 0) >= (c.estiloVersao or 1) then return end
+  local S = _G.Skada
+  if not (S and S.GetWindows and S.RestoreView) then return end
+  local janelas = S:GetWindows()
+  if type(janelas) ~= "table" or #janelas == 0 then return end
+
+  local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+  local fonteOk = c.fonte and LSM and LSM.IsValid and LSM:IsValid("font", c.fonte)
+  if not fonteOk then
+    registrar("skada: fonte " .. tostring(c.fonte) .. " nao registrada no LibSharedMedia; estilo adiado")
+    return
+  end
+
+  local atual
+  for _, w in ipairs(janelas) do
+    if not (w.db and w.db.name == "Total") and not atual then atual = w end
+  end
+  for _, w in ipairs(janelas) do
+    local ehTotal = w.db and w.db.name == "Total"
+    if ehTotal or w == atual then
+      aplicarFonteSkada(w, c)
+      local modo = modoDaJanela(ehTotal)
+      if w.db.mode ~= modo then
+        w.db.mode = modo
+        pcall(S.RestoreView, S, w, ehTotal and "total" or "current", modo)
+      end
+    end
+  end
+  UIForeverCharDB.skadaEstilo = c.estiloVersao or 1
+  registrar("skada: fonte " .. c.fonte .. " e modos " .. modoDaJanela(false) .. " / " .. modoDaJanela(true) .. " nas duas janelas")
+end
+
+-- Tudo do Skada no login, nesta ordem: modos proprios, janelas, estilo, gancho do reset. O
+-- Skada registra os modos dele ao ligar; se o Damage ainda nao existe, tenta de novo.
+local function prepararSkada(tentativa)
+  tentativa = tentativa or 1
+  local c = cfg.skadaJanelas
+  if not (c and c.ligado) then return end
+  local S = _G.Skada
+  if c.modosDps and S and S.GetModes and not acharModoSkada(S, nomeDoModoDano()) and tentativa < 4 then
+    depois(2, function() pcall(prepararSkada, tentativa + 1) end)
+    return
+  end
+  local okM, erroM = pcall(registrarModosSkada)
+  if not okM then registrar("erro nos modos do Skada: " .. tostring(erroM)) end
+  local okS, erroS = pcall(montarSkada)
+  if not okS then registrar("erro nas janelas do Skada: " .. tostring(erroS)) end
+  local okE, erroE = pcall(estiloSkada)
+  if not okE then registrar("erro no estilo do Skada: " .. tostring(erroE)) end
+  pcall(instalarGanchoSkada)
+  pcall(manterTotalSkada)
 end
 
 ---------------------------------------------------------------------------
@@ -1923,10 +2083,7 @@ f:SetScript("OnEvent", function(_, evento, arg1)
       if not okR then registrar("erro no rxp: " .. tostring(erroR)) end
       local okC, erroC = pcall(instalarConvite)
       if not okC then registrar("erro no botao de convite: " .. tostring(erroC)) end
-      local okS, erroS = pcall(montarSkada)
-      if not okS then registrar("erro nas janelas do Skada: " .. tostring(erroS)) end
-      pcall(instalarGanchoSkada)
-      pcall(manterTotalSkada)
+      prepararSkada()
       if (UIForeverCharDB.resumo or 0) > 0 then
         msg("layout do ElvUI aplicado (" .. UIForeverCharDB.resumo .. " ajustes).")
         UIForeverCharDB.resumo = 0

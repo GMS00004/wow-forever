@@ -649,13 +649,33 @@ UIForeverConfig.convite = { ligado = true, som = true, repetirDepois = 60, largu
 -- suba `versao`.
 -- resetarNaInstancia: liga "Reset on entering instance" do Skada (zera ao entrar numa
 -- instancia; no mundo aberto so com /skada reset ou o botao de reset da janela).
--- A janela nativa continua visivel ate o dono esconde-la no Edit Mode (Damage Meter,
--- Visibility, Hidden). Desligar: ligado = false; para tirar o que ja foi feito, apague a
--- janela Total nas opcoes do Skada (/skada config) e desligue o reset por instancia la.
+-- A janela nativa e escondida pelo CentralForever (CVar damageMeterEnabled, Config.lua dele).
+-- Desligar: ligado = false; para tirar o que ja foi feito, apague a janela Total nas opcoes
+-- do Skada (/skada config) e desligue o reset por instancia la.
+--
+-- Estilo e leitura (0.10.0, pedido do dono em 2026-12-13, depois de ver as janelas montadas):
+-- 1. Fonte: o Skada vem com a ABF nas barras e a Marcellus no cabecalho das colunas, e o dono
+--    achou "horrivel de ler". As duas janelas passam para a fonte dos numeros do resto da UI
+--    (a mesma de NUMEROS.fonte, com o mesmo contorno).
+-- 2. Numeros: o Skada so mostra a coluna de DPS em janela com 300 de largura ou mais (a do dono
+--    tem 200, igual a nativa), entao as duas liam "Damage". Aqui o UIForever registra dois modos
+--    de leitura no proprio Skada, com os dados do medidor nativo e sem ler valor de combate:
+--    modoAtual (so o DPS, janela da luta) e modoTotal (o DPS do periodo e, entre parenteses, o
+--    dano total, na mesma barra). Clicar na barra abre o detalhe por magia do modo Damage.
+-- Roda uma vez por personagem e por `estiloVersao`; depois o dono muda o que quiser pelas
+-- opcoes do Skada. Para aplicar de novo, suba `estiloVersao`; para nao registrar os modos
+-- (as janelas voltam ao modo Damage), `modosDps = false`.
 UIForeverConfig.skadaJanelas = {
   ligado = true,
   versao = 1,
   resetarNaInstancia = true,
   espaco = 2,                  -- unidades da UI entre as duas janelas
   reserva = { largura = 0.1012, altura = 0.1689, topo = 0.731 }, -- fracoes da tela; altura com o titulo
+  estiloVersao = 1,
+  fonte = NUMEROS.fonte,
+  contorno = NUMEROS.contorno,
+  modosDps = true,
+  modoAtual = "DPS",
+  modoTotal = "DPS + Damage",
+  formatoTotal = "%s (%s)",    -- DPS (dano total)
 }
