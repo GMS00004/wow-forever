@@ -1805,6 +1805,41 @@ local function montarSkada()
   msg("Skada: janela Atual (por luta) e janela Total (zera ao entrar em instancia; /skada reset zera na hora).")
 end
 
+-- Skada:Reset() (o /skada reset, o botao de reset da janela, o reset ao entrar em instancia e o
+-- DAMAGE_METER_RESET do medidor nativo) devolve TODAS as janelas ao segmento Atual, e a Total
+-- passaria a mostrar o mesmo que a Atual (visto no jogo em 2026-12-13). O gancho abaixo roda
+-- depois de cada Reset e poe a Total de volta no segmento Total; a mesma funcao roda a cada
+-- entrada no mundo, para corrigir uma Total que o jogo salvou como Atual.
+local function manterTotalSkada()
+  local c = cfg.skadaJanelas
+  if not (c and c.ligado) then return end
+  local S = _G.Skada
+  if not (S and S.GetWindows and S.RestoreView) then return end
+  local modo = nomeDoModoDano()
+  for _, w in ipairs(S:GetWindows()) do
+    if w.db and w.db.name == "Total" and w.selectedset ~= "total" then
+      w.db.set = "total"
+      w.db.mode = modo
+      pcall(S.RestoreView, S, w, "total", modo)
+      registrar("skada: janela Total devolvida ao segmento Total")
+    end
+  end
+end
+
+local ganchoSkada = false
+local function instalarGanchoSkada()
+  if ganchoSkada then return end
+  local c = cfg.skadaJanelas
+  if not (c and c.ligado) then return end
+  local S = _G.Skada
+  if not (S and type(S.Reset) == "function") then return end
+  ganchoSkada = true
+  hooksecurefunc(S, "Reset", function()
+    local ok, erro = pcall(manterTotalSkada)
+    if not ok then registrar("erro ao devolver a Total apos o reset: " .. tostring(erro)) end
+  end)
+end
+
 ---------------------------------------------------------------------------
 -- Eventos
 ---------------------------------------------------------------------------
@@ -1890,6 +1925,8 @@ f:SetScript("OnEvent", function(_, evento, arg1)
       if not okC then registrar("erro no botao de convite: " .. tostring(erroC)) end
       local okS, erroS = pcall(montarSkada)
       if not okS then registrar("erro nas janelas do Skada: " .. tostring(erroS)) end
+      pcall(instalarGanchoSkada)
+      pcall(manterTotalSkada)
       if (UIForeverCharDB.resumo or 0) > 0 then
         msg("layout do ElvUI aplicado (" .. UIForeverCharDB.resumo .. " ajustes).")
         UIForeverCharDB.resumo = 0
