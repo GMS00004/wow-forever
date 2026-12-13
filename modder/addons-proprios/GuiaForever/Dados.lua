@@ -225,7 +225,7 @@ GuiaForeverDados = {
 -- Teclas e escolha das macros do leak: dono, em 2026-11-05.
 GuiaForeverMacros = {
   HUNTER = {
-    versao = 5,  -- 2: sting_Auto (2026-11-05, noite); 3: mark_Pet (2026-11-06); 4: mark_Conc (2026-11-06, noite); 5: raptor_Mongoose (2026-11-18)
+    versao = 6,  -- 2: sting_Auto (2026-11-05, noite); 3: mark_Pet (2026-11-06); 4: mark_Conc (2026-11-06, noite); 5: raptor_Mongoose (2026-11-18); 6: Burst sem o trinket (2026-12-12)
     fonte = "Gladius Gaming and leak",
     lista = {
       { nome = "send_Pet", icone = "Ability_GhoulFrenzy", tecla = "SHIFT-MOUSEWHEELUP",
@@ -248,7 +248,11 @@ GuiaForeverMacros = {
       { nome = "pet_AllInOne", icone = "INV_MISC_QUESTIONMARK",
         corpo = "#showtooltip\n/cast [@pet,dead] Revive Pet; [nopet] Call Pet; Mend Pet" },
       { nome = "Burst", icone = "INV_MISC_QUESTIONMARK",
-        corpo = "#showtooltip Rapid Fire\n/cast Rapid Fire\n/cast Elune's Light\n/cast Blood Fury\n/cast Berserking\n/cast Bestial Wrath\n/use 13" },
+        -- sem `/use 13` desde 2026-12-12 (pedido do dono: o trinket dele e um AoE de veneno
+        -- em volta do personagem, nao serve para estourar junto com o burst); o corpo
+        -- antigo fica em `antigos` para o login trocar o macro que ja existe, se o dono nao o editou
+        corpo = "#showtooltip Rapid Fire\n/cast Rapid Fire\n/cast Elune's Light\n/cast Blood Fury\n/cast Berserking\n/cast Bestial Wrath",
+        antigos = { "#showtooltip Rapid Fire\n/cast Rapid Fire\n/cast Elune's Light\n/cast Blood Fury\n/cast Berserking\n/cast Bestial Wrath\n/use 13" } },
       { nome = "aspect_Hawk", icone = "INV_MISC_QUESTIONMARK",
         corpo = "#showtooltip\n/cast [mod:alt] Aspect of the Beast; Aspect of the Hawk" },
       { nome = "aspect_Cheetah", icone = "INV_MISC_QUESTIONMARK",

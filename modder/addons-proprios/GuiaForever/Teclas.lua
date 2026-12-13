@@ -27,7 +27,7 @@ GuiaForeverTeclas = {
     { g = "Main bar", k = "5", tecla = "5", n = 6, cheio = 10, f = "you", rot = "5", id = 1130,
       s = "mark_Conc: 1st press on a new target = Hunter's Mark and sends the pet (pet from 10); next presses = Concussive Shot when ready (from 8)" },
     { g = "Main bar", k = "6", tecla = "6", n = 26, cheio = 40, f = "leak", rot = "6", id = 3045,
-      s = "Burst: Rapid Fire (26) with Bestial Wrath (40), racials and trinket 13" },
+      s = "Burst: Rapid Fire (26) with Bestial Wrath (40) and racials (no trinket: the owner's is a poison-cloud AoE)" },
     { g = "Main bar", k = "Q", tecla = "Q", n = 1, f = "Method", rot = "Q", id = 14260, s = "Raptor Strike (melee, only when melee is unavoidable)" },
     { g = "Main bar", k = "E", tecla = "E", n = 12, f = "Naowh", rot = "E", id = 2974, s = "Wing Clip (melee slow)" },
     { g = "Main bar", k = "R", tecla = "R", n = 10, cheio = 12, f = "leak", rot = "R", id = 136,

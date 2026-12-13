@@ -357,10 +357,25 @@ local function criarMacros(automatico)
   local nConta, nPersonagem = GetNumMacros()
   nConta, nPersonagem = tonumber(nConta) or 0, tonumber(nPersonagem) or 0
   local max, maxConta = maxMacrosPersonagem(), maxMacrosConta()
-  local criadas, jaTinha, falhas = {}, {}, {}
+  local criadas, jaTinha, falhas, atualizadas = {}, {}, {}, {}
   for _, m in ipairs(conj.lista) do
-    if (GetMacroIndexByName(m.nome) or 0) > 0 then
+    local idxExiste = GetMacroIndexByName(m.nome) or 0
+    if idxExiste > 0 then
       jaTinha[#jaTinha + 1] = m.nome
+      -- Macro que o addon criou numa versao anterior e o dono nao editou: troca pelo corpo novo.
+      -- Corpo diferente de qualquer `antigos` e edicao do dono, e fica como esta.
+      if m.antigos and EditMacro and GetMacroInfo then
+        local _, _, atual = GetMacroInfo(idxExiste)
+        for _, velho in ipairs(m.antigos) do
+          if aparar(atual) == aparar(velho) and aparar(atual) ~= aparar(m.corpo) then
+            if pcall(EditMacro, idxExiste, m.nome, nil, m.corpo) then
+              atualizadas[#atualizadas + 1] = m.nome
+              if reg.criadas[m.nome] ~= nil then reg.criadas[m.nome] = m.corpo end -- o undo compara com este corpo
+            end
+            break
+          end
+        end
+      end
     elseif nPersonagem < max and criarUmaMacro(m, true) then
       criadas[#criadas + 1] = m.nome
       reg.criadas[m.nome] = m.corpo
@@ -400,6 +415,7 @@ local function criarMacros(automatico)
   GuiaForeverDB.macros[chave] = reg
 
   if #criadas > 0 then msg("macros created (" .. conj.fonte .. "): " .. table.concat(criadas, ", ")) end
+  if #atualizadas > 0 then msg("macros updated (not edited by you before): " .. table.concat(atualizadas, ", ")) end
   if #teclas > 0 then msg("keys for this character: " .. table.concat(teclas, "; ")) end
   if #falhas > 0 then msg("macros that failed: " .. table.concat(falhas, ", ")) end
   if #criadas > 0 or #teclas > 0 then
