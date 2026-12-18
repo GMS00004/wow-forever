@@ -632,11 +632,30 @@ local function indiceVendedor(id)
   return nil
 end
 
+-- linhas que o vendedor compra agora: na rota estacionada, so as do passo atual (plano.vendedorAgora, secao 17)
+local function vendedorLista()
+  local p = ns.plano
+  if not p then return {} end
+  return p.vendedorAgora or p.vendedor or {}
+end
+
 local function comprarVendedor()
   local itens, chamadas = {}, {}
   local _, R = rotaPlano()
   local cont = R and contadores(R.prof)
-  for _, r in ipairs(ns.plano and ns.plano.vendedor or {}) do
+  -- na rota, nunca mais do que cabe na bolsa (deixa um espaco para o craft)
+  local livres = R and (ns.espacosLivres() - 1) or nil
+  for _, r0 in ipairs(vendedorLista()) do
+    local r = r0
+    if livres then
+      local it = itemRota(r0.id)
+      local pil = max(1, (it and it.pilha) or 1)
+      local cabe = max(0, livres) * pil
+      if r0.qtd > cabe then
+        r = { id = r0.id, qtd = cabe, custo = r0.qtd > 0 and floor((r0.custo or 0) * cabe / r0.qtd) or 0 }
+      end
+      livres = livres - ceil(r.qtd / pil)
+    end
     local i = indiceVendedor(r.id)
     if i and r.qtd > 0 then
       local id, unit = r.id, (r.custo or 0) / r.qtd
@@ -741,7 +760,7 @@ end
 
 local function linhasVendedor()
   local custo, n = 0, 0
-  for _, r in ipairs(ns.plano and ns.plano.vendedor or {}) do
+  for _, r in ipairs(vendedorLista()) do
     if r.qtd > 0 and indiceVendedor(r.id) then
       custo = custo + r.custo
       n = n + 1
@@ -948,6 +967,16 @@ local function acaoCraftRota()
   local pend = 0
   for id in pairs(idsDoLote(rr, atual.de, r, 0)) do pend = pend + (S.correio[id] or 0) end
   if pend > 0 then return { texto = "Take mail first (" .. pend .. " items)" } end
+  -- estacionado (secao 17): o que falta e do vendedor ao lado, nao da AH
+  for _, rg in ipairs(r.reagentes or {}) do
+    if estoqueBolsa(rg[1]) < rg[2] then
+      local f = fonteNoPasso(rr, atual.de, rg[1])
+      if f and f.f == "V" then
+        local it = itemRota(rg[1])
+        return { texto = "Buy " .. tostring((it and it.nome) or ("item " .. rg[1])) .. " at the vendor" }
+      end
+    end
+  end
   return { texto = "Buy mats at the AH" }
 end
 

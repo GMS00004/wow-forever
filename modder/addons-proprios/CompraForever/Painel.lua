@@ -173,7 +173,10 @@ local function dicasRota(r, L, todas)
   local trein, ate = {}, r.chega or r.pericia or 0
   for _, x in ipairs(r.treinar or {}) do
     if todas or (x.aprende or 0) <= ate then
+      -- treino de passo futuro: diz a pericia em que o treinador libera (o dono procurou no treinador no 103, 2026-12-17)
+      local depois = (x.aprende or 0) > (r.pericia or 0)
       trein[#trein + 1] = "TRAIN " .. tostring(x.nome) .. " " .. ns.moeda(x.custo or 0)
+        .. (depois and (" at " .. tostring(x.aprende)) or "")
     end
   end
   if todas then
@@ -220,6 +223,9 @@ local function montarLinhasRota(soDicas)
   local nl, nv = #(plano.leilao or {}), #(plano.vendedor or {})
   if r.chega and nl + nv > 0 then
     L[#L + 1] = "BUY to " .. r.chega .. " (" .. (MOTIVOS_ROTA[plano.motivo] or tostring(plano.motivo or "?")) .. ")"
+  end
+  if r.bolsaCurta then
+    L[#L + 1] = "Keep it in the mail: needs " .. r.bolsaCurta.pede .. " bag slots, " .. r.bolsaCurta.livres .. " free"
   end
   dicasRota(r, L)
   local mostra = 0
@@ -1072,6 +1078,8 @@ reavaliar = function()
   else
     f:Hide()
   end
+  -- a tecla segue as janelas (vendedor e profissao abrem e fecham por aqui); ns.aplicarTecla vem mais abaixo
+  if ns.aplicarTecla then ns.aplicarTecla() end
   ns.atualizarPainel()
 end
 
@@ -1135,7 +1143,8 @@ btIsca:SetScript("OnClick", function()
   ns.atualizarPainel()
 end)
 
--- Tecla do botao de acao (secao 13): so com a AH aberta, um aperto = um clique no botao (SetOverrideBindingClick).
+-- Tecla do botao de acao (secao 13 e 16): ligada onde o botao de acao age (AH, vendedor e a janela da profissao do
+-- modo), um aperto = um clique no botao (SetOverrideBindingClick). A isca, so com a AH aberta.
 -- O jogo aceita os botoes laterais do mouse direto (BUTTON4, BUTTON5); nada de macro de varios cliques.
 local teclaLigada = nil
 function ns.aplicarTecla()
@@ -1144,13 +1153,15 @@ function ns.aplicarTecla()
   local k = type(db) == "table" and db.tecla or nil
   local ki = type(db) == "table" and db.teclaIsca or nil
   -- depois de um /reload com a AH aberta o AUCTION_HOUSE_SHOW nao vem: confere a janela tambem
+  local c = ns.contexto and ns.contexto() or {}
   local ahf = rawget(_G, "AuctionHouseFrame")
-  local ah = (ns.contexto and ns.contexto().ah) or (ahf ~= nil and ahf.IsShown ~= nil and ahf:IsShown() == true)
+  local ah = c.ah or (ahf ~= nil and ahf.IsShown ~= nil and ahf:IsShown() == true)
+  local acao = ah or c.vend == true or c.prof == true
   if teclaLigada then
     ClearOverrideBindings(f)
     teclaLigada = nil
   end
-  if k and ah then
+  if k and acao then
     SetOverrideBindingClick(f, true, k, "CompraForeverAcao")
     teclaLigada = k
   end
@@ -1161,6 +1172,8 @@ function ns.aplicarTecla()
 end
 ns.ao("AUCTION_HOUSE_SHOW", function() ns.aplicarTecla() end)
 ns.ao("AUCTION_HOUSE_CLOSED", function() ns.aplicarTecla() end)
+-- janela aberta ou fechada durante o combate: a tecla se acerta quando ele acaba
+ns.ao("PLAYER_REGEN_ENABLED", function() ns.aplicarTecla() end)
 
 -- Eventos e relogio ------------------------------------------------------------------------------------------
 

@@ -1,4 +1,4 @@
-# CompraForever 0.5.2
+# CompraForever 0.6.2
 
 Desde a 0.3.0 há duas modalidades: Profit (lucro, o texto abaixo) e a de rota, para subir uma profissão (seção no fim).
 O botão `CompraForeverModo`, no alto do painel, troca entre as duas.
@@ -108,7 +108,7 @@ Para materiais que oscilam em segundos (couro, tecido, minério): você escolhe 
 aperta o botão de ação sem parar. Cada aperto faz uma coisa só: busca o item, cota ou confirma a compra.
 
 1. Na AH: `/compra hunt [Thick Leather] 5s20c 10g` (shift-clique no item para colar o link, ou o id: `/compra hunt 4304 5s20c 10g`). O último valor é a trava de gasto da caça; sem ele, 5g.
-2. Uma vez só: `/compra key BUTTON4` liga o botão lateral do mouse ao botão de ação, só enquanto a AH está aberta (`BUTTON5`, `F9` ou outra tecla também servem). No painel da Logitech, deixe o botão como botão do mouse, sem macro.
+2. Uma vez só: `/compra key BUTTON4` liga o botão lateral do mouse ao botão de ação, só enquanto a AH, um vendedor ou a janela da profissão está aberta (`BUTTON5`, `F9` ou outra tecla também servem). No painel da Logitech, deixe o botão como botão do mouse, sem macro.
 3. Aperte: "Hunt Thick Leather <= 5s 20c" busca; se aparecer pilha de 3 ou mais no seu preço, o botão vira "Buy 81 Thick Leather (4g 19s 20c) [HUNT]"; o aperto seguinte cota e o outro confirma. Depois da compra ele já busca de novo.
 4. `/compra hunt` mostra quanto comprou, a média e o gasto; `/compra hunt off` desliga e mostra o resumo.
 
@@ -157,7 +157,7 @@ Vale com `/reload` (nenhum arquivo novo no TOC).
 ## Modalidade de rota (subir profissão)
 
 Desde a 0.3.0 há uma segunda modalidade. A de rota sobe uma profissão de ofício (Alchemy, Blacksmithing, Enchanting,
-Engineering, Leatherworking ou Tailoring) do nível atual até o 150, o 225 ou (desde a 0.4.1) o 250, seguindo a rota da ferramenta. O botão
+Engineering, Leatherworking ou Tailoring) do nível atual até o 150, o 225, o 250 (desde a 0.4.1) ou o 300 (desde a 0.6.1), seguindo a rota da ferramenta. O botão
 grande compra, crafta e vende como no lucro, mas o plano é a rota, não o lucro, e o painel diz sempre o próximo passo.
 
 Como escolher:
@@ -166,8 +166,8 @@ Como escolher:
 2. Clique no botão `CompraForeverModo`, no alto do painel, até aparecer, por exemplo, `Eng 150`. Clique esquerdo vai
    para o próximo modo; clique direito volta. `Profit` é a modalidade de lucro.
 3. Ou digite `/compra mode eng 150`. A profissão aceita o nome, a sigla (`alch`, `bs`, `ench`, `eng`, `lw`, `tail`) ou o
-   nome em inglês. O alvo é 150, 225 ou 250 (o 250 só aparece quando a rota gerada chega lá; pede o Artisan, nível 35);
-   sem alvo, vale 150. Exemplo: `/compra mode lw 250`.
+   nome em inglês. O alvo é 150, 225, 250 ou 300 (o 250 e o 300 só aparecem quando a rota gerada chega lá; pedem o Artisan, nível 35);
+   sem alvo, vale 150. Exemplo: `/compra mode lw 300`.
 4. Se aparecer "not seen on this character: open it once", o modo fica escolhido mesmo assim. O painel então pede
    `NEXT: open <Prof> once`: abra a profissão.
 
@@ -187,6 +187,22 @@ O painel mostra uma linha NEXT, que diz onde ir:
 6. Repita a partir do passo 1 enquanto o NEXT pedir. O fim é `DONE: <Prof> 150` (ou 225).
 
 O botão só fica ligado quando o passo pode ser feito onde você está. Se não puder, mostra o NEXT e fica desligado.
+
+Estacionado (desde a 0.6.0, o padrão): uma ida à AH compra a rota inteira, e o resto se faz parado no treinador. A
+conta da bolsa vale só para o que vem da AH e do correio. O material de vendedor (fluxo, linha, tinta) você compra no
+vendedor ao lado do treinador, só o que o passo atual pede, e o que você crafta e nenhum passo usa você vende ali
+mesmo, pelo Espaço no vendedor. Sem o material do vendedor, a janela da profissão mostra `Buy <item> at the vendor`.
+Desde a 0.6.2, estacionado, a bolsa não corta a compra: o que não cabe fica no correio, e você tira só o que o passo
+pede; o painel mostra `Keep it in the mail: needs <n> bag slots, <m> free`.
+`/compra park off` volta à conta antiga, em que o vendedor compra tudo de uma vez, a bolsa conta também o craftado e
+corta a compra.
+Com dinheiro sobrando, `/compra tolerance 1000` deixa o teto de preço tão alto que na prática ele não corta a compra.
+
+Uma tecla para tudo (desde a 0.5.3): a tecla do `/compra key` (a do Guilherme é o Espaço) aperta o botão grande na AH,
+no vendedor e na janela da profissão do modo, e fica solta no resto do tempo (fora dessas janelas o Espaço volta a
+pular). Na AH ela compra, no vendedor vende a sobra e compra o fluxo e o martelo, e na janela da profissão crafta o
+próximo lote; apertar de novo enquanto o lote está sendo feito não faz nada, então dá para apertar sem parar. Longe da
+bigorna o botão mostra `Need Anvil nearby` e a tecla não faz nada. A tecla da isca continua só na AH.
 
 O que fica à mão, e por quê:
 
@@ -243,8 +259,9 @@ Comandos da rota:
 |---|---|
 | `/compra mode` | mostra o modo atual e os disponíveis |
 | `/compra mode profit` | volta para a modalidade de lucro |
-| `/compra mode <prof> [150\|225\|250]` | escolhe a rota de uma profissão, como `/compra mode eng 150` ou `/compra mode lw 250` (alvo padrão 150) |
-| `/compra tolerance [0-100]` | folga sobre o teto da rota, em % (padrão 10) |
+| `/compra mode <prof> [150\|225\|250\|300]` | escolhe a rota de uma profissão, como `/compra mode eng 150` ou `/compra mode lw 300` (alvo padrão 150) |
+| `/compra tolerance [0-1000]` | folga sobre o teto da rota, em % (padrão 10; até 100 antes da 0.6.0) |
+| `/compra park [on\|off]` | estacionado (padrão on): a bolsa conta só o da AH, o vendedor compra só o do passo atual |
 | `/compra margin [0-50]` | quantidade a mais comprada, em % (padrão 0) |
 | `/compra steps` | imprime os passos da rota do modo atual, com feito, agora e próximo |
 | `/compra chances` | desde a 0.5.2: quantos crafts de cada receita deram ponto, contra a chance da fórmula. O addon anota sozinho cada craft das seis profissões (pela janela da Blizzard ou pelo botão), para medir a chance real no Forever |

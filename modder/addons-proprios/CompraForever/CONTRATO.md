@@ -381,9 +381,9 @@ do item na rota e ainda não vendeu: só isso pode ser vendido (12.5).
   `ns.replanejar()` e `ns.atualizarPainel()`. `ns.profDoModo()`: `modo.prof` na rota, `"leatherworking"` no lucro.
 - `ns.modosDisponiveis()`: `{ tipo = "lucro" }` e, para cada profissão de `ns.PROFS` com `CompraForeverDados.rotas.profs[slug]`
   e com `prof[slug]` gravado, um `{ tipo = "rota", prof = slug, alvo = a }` por alvo de `ns.alvosDe(slug)`. Sem nenhum
-  `prof` gravado, entram as seis. `ns.alvosDe(slug)` (0.4.1): os de `{ 150, 225, 250 }` até o maior `ate` dos trechos da
-  rota da profissão, nunca abaixo de 225 (150 e 225 sempre; o 250 só com o trecho 225-250, gerado por
-  `estimativas.mjs --ate 250 --marcos 150,225`). `ns.rotuloModo(m)`: `"Profit"`, ou `curto .. " " .. alvo` (`"Eng 150"`).
+  `prof` gravado, entram as seis. `ns.alvosDe(slug)` (0.4.1; o 300 desde a 0.6.1): os de `{ 150, 225, 250, 300 }` até o maior `ate` dos
+  trechos da rota da profissão, nunca abaixo de 225 (150 e 225 sempre; o 250 só com o trecho 225-250 e o 300 só com o
+  250-300, gerados por `estimativas.mjs --ate 300 --marcos 150,225,250`, que o `rota-auto.mjs` mantém). `ns.rotuloModo(m)`: `"Profit"`, ou `curto .. " " .. alvo` (`"Eng 150"`).
 - `ns.replanejar()` no modo de rota chama `ns.planejarRota(ns.entradaRota())` mesmo sem `ns.scan` (craft e venda
   funcionam logo depois de um `/reload`; sem scan, as linhas de leilão viram "Scan at the AH"); guarda em `ns.plano` e
   não grava `CompraForeverCharDB.plano`. No lucro, o de hoje.
@@ -394,10 +394,10 @@ do item na rota e ainda não vendeu: só isso pode ser vendido (12.5).
   margem = cfg.margem, escadas = ns.scan and ns.scan.escadas or {}, credito = rotas.credito ~= false,
   credVenda = CompraForeverCharDB.rota[slug].credito, fonte = rotas.fonte, ultimoFull = CompraForeverDB.ultimoFull,
   agora = time() }`. `ns.estoqueBolsa` é exportado pelo `Compra.lua` (a contagem só das bolsas).
-- Comandos (`/compra`): `mode` (imprime o modo e os disponíveis); `mode profit`; `mode <prof> [150|225|250]` com `<prof>`
+- Comandos (`/compra`): `mode` (imprime o modo e os disponíveis); `mode profit`; `mode <prof> [150|225|250|300]` com `<prof>`
   sendo slug, nome ou curto, sem diferenciar maiúsculas (`eng`, `engineering`, `bs`...), alvo padrão 150 (o primeiro de
   `ns.alvosDe`); respostas `target must be 150 or 225` (a lista de `ns.alvosDe` da profissão: `150, 225 or 250` com o
-  trecho 225-250), `no route for <Prof>: ask for an estimate`, `<Prof> not seen on this character: open it
+  trecho 225-250, `150, 225, 250 or 300` com o 250-300), `no route for <Prof>: ask for an estimate`, `<Prof> not seen on this character: open it
   once` (aceita o modo assim mesmo); `tolerance [0-100]`; `margin [0-50]`; `steps` (imprime os passos da rota do modo
   com `done`, `now` e `next`); `sonda prof` (12.8). A linha de uso inclui os novos.
 
@@ -606,7 +606,8 @@ chama ação. Os resultados vão para `comum\referencia\` com a marca [local].
 | rota-01 | botão de modo e gravação depois do `reload_real`; o clique não faz busca nem ação de leilão |
 | rota-02 | `/compra mode` (profit, eng 150, alvo inválido, profissão não vista, sem argumento) |
 | rota-03 | plano do 1 com bolsa e dinheiro de sobra: as 12 linhas de leilão na ordem do primeiro uso, o martelo no vendedor |
-| rota-04 | bolsa curta: só o começo da rota, `motivo = "espaco"` |
+| rota-04 | bolsa curta sem estacionar (`park off`, desde a 0.6.2): só o começo da rota, `motivo = "espaco"` |
+| rota-32 | estacionado com a bolsa curta (0.6.2): a compra passa do 54 do rota-04, o motivo não é `espaco`, `bolsaCurta` e a linha `Keep it in the mail`; com `park off`, volta ao 54 |
 | rota-05 | dinheiro curto: prefixo da rota, gasto dentro do dinheiro, `motivo = "dinheiro"` |
 | rota-06 | teto em lotes inteiros: compra até o limite, para no degrau acima, linha SHORT |
 | rota-07 | cotação acima do limite da rota (que a fórmula do lucro aceitaria): cancela |
@@ -675,7 +676,8 @@ página em `Scanner.lua`, os comandos em `Nucleo.lua` e a tecla e as linhas em `
 - Nada busca sozinho: sem a caça não há busca, e com ela toda busca vem de um clique ou do evento que o clique
   provocou (I9 da bancada sem exceção). Um clique = no máximo uma ação de leilão (I1), como no resto do addon.
 - Tecla: `/compra key <TECLA|off>`. `SetOverrideBindingClick(painel, true, tecla, "CompraForeverAcao")` só com a AH
-  aberta (`AUCTION_HOUSE_SHOW`), solta no `AUCTION_HOUSE_CLOSED`; nada em combate. Os botões laterais do mouse
+  aberta (`AUCTION_HOUSE_SHOW`), solta no `AUCTION_HOUSE_CLOSED`; nada em combate. Desde a 0.5.3 vale também no vendedor
+  e na janela da profissão do modo (seção 16). Os botões laterais do mouse
   (`BUTTON4`, `BUTTON5`) valem direto. Macro de vários cliques num botão do mouse fica fora (fórum oficial: um aperto,
   uma ação; `..\..\..\comum\referencia\forever.md`).
 - Painel com a caça ligada: só as linhas dela (`ns.cacaLinhas()`): alvo e lote mínimo, comprado com a média e o gasto
@@ -822,3 +824,79 @@ ponto por craft"). Sem arquivo novo no TOC (o `/reload` basta): tudo em `Nucleo.
 - Bancada: o falso de craft (`bancada\rota.lua`) passou a mandar `UNIT_SPELLCAST_START` no começo de cada craft; cenário
   `rota-29` (roteiro sobe, não, sobe, não: perícia 1 com 1 e 1, perícia 2 com 2 e 1, perícia 3 com 1 e 0; craft
   interrompido não conta; `/compra chances`). Mutação conferida: contar ponto com `>=` reprova o cenário.
+
+## 16. Tecla do botão de ação fora da AH (0.5.3, 2026-12-17)
+
+Pedido do dono, para subir o Blacksmithing do paladino até o 150: "spammar um botão para compras na AH e 1 botão pra
+craftar tudo". Sem arquivo novo no TOC (o `/reload` basta): tudo em `Painel.lua` e as falas do `/compra key` em
+`Nucleo.lua`.
+
+- `ns.aplicarTecla()` liga `CompraForeverDB.tecla` ao `CompraForeverAcao` quando o botão de ação pode agir onde o dono
+  está: AH aberta, vendedor aberto (`ns.contexto().vend`) ou janela da profissão do modo (`ns.contexto().prof`, que no
+  lucro é o Leatherworking). Fora delas a tecla fica solta e volta à função do jogo (o Espaço volta a pular). A janela
+  de outra profissão não liga a tecla. A tecla da isca (`teclaIsca`) segue só na AH.
+- Quem chama: `reavaliar()` (todo evento de janela que o painel já ouvia: `MERCHANT_SHOW` e `_CLOSED`,
+  `TRADE_SKILL_SHOW` e `_CLOSE`, correio, treinador, o `OnHide` da janela de âncora e o `TRADE_SKILL_SHOW` de novo
+  0,5 s depois, quando a perícia da janela já foi lida), os eventos da AH, como antes, e `PLAYER_REGEN_ENABLED`, porque
+  em combate `aplicarTecla` não mexe nos bindings e a janela pode ter aberto ou fechado nesse meio.
+- Spam: um aperto é um clique no botão. Com o lote de craft em andamento (`estado.pend`), `ns.proximaAcao()` não tem
+  `executar` e o botão fica desligado, então o aperto não faz nada; o lote seguinte sai no primeiro aperto depois do fim
+  do anterior. Um aperto continua sendo no máximo uma ação (I1).
+- Falas: `/compra key` diz "only while the AH, a vendor or the profession window is open" e, ao gravar, "clicks the
+  action button while the AH, a vendor or the profession window is open".
+- Bancada: `rota-30` (tecla na janela da profissão do modo e solta ao fechar; spam durante o lote não manda outro
+  `CraftRecipe`; janela de outra profissão não liga; vendedor liga a tecla e não a isca; em combate nada muda e o
+  `PLAYER_REGEN_ENABLED` liga) e `compra-17` com as falas novas. Duas mutações conferidas (tecla só na AH e sem o
+  `PLAYER_REGEN_ENABLED`): as duas quebram o `rota-30`. Rodada de 2026-12-17 (jogo fechado): `compra` 24 e `rota` 32,
+  0 erros. Nada desta versão rodou no jogo ainda.
+
+## 17. Estacionado (0.6.0, 2026-12-17)
+
+Pedido do dono, no meio do Blacksmithing do Ignatius (perícia 50, 39 espaços livres): "tá demorando tempo demais ter
+que ficar correndo e voltando entre o trainer de BS e a AH o tempo todo. Eu gostaria de só ir na AH, comprando tudo que
+preciso e só estacionar do lado do treinador pra craftar tudo", e depois: "Eu não ligo nem um pouco dos mats subirem de
+preço". Causas lidas no print e no código: (1) o trecho de compra (`ns.planejarRota`, passo 6) para inteiro no primeiro
+passo que falha, e a Rough Stone acima do teto de 7c travou a compra no 51; (2) com o preço resolvido e 40 espaços, a
+compra parava no 115 por bolsa, porque o pico contava as 152 Weak Flux (pilha de 10) e cada espada e calça craftada (pilha
+de 1). Sem arquivo novo no TOC (o `/reload` basta).
+
+- Config `estacionar` (padrão `true`, em `PADROES`), passado ao planejador como `entrada.estacionar`;
+  `/compra park [on|off]`.
+- `calcPico` estacionado: a chegada não soma as compras do vendedor (`r.vq`), e a produção só ocupa espaço quando algum
+  passo do trecho de compra consome o produto (`usados`, das `cons` dos registros); o resto se vende no vendedor ao lado.
+  Sem estacionar, a conta é a de antes.
+- `plano.vendedorAgora`: estacionado, as linhas de `plano.vendedor` que o passo atual pede: reagente direto, o que falta
+  para os crafts do passo (`reagente * atual.n - bolsa`); reagente de intermediário (fonte F), a linha inteira; ferramenta
+  e padrão, inteiros. Sem estacionar, é o próprio `plano.vendedor`. O NEXT `vendor` passa a olhar `vendedorAgora` (e a
+  venda), então material de passo futuro não chama o dono ao vendedor.
+- `Compra.lua`: `comprarVendedor` e `linhasVendedor` usam `vendedorAgora`; na rota, a compra no vendedor nunca passa do
+  que cabe na bolsa, deixando um espaço livre para o craft (`pilha` do item da rota). `acaoCraftRota`: sem um reagente de
+  fonte V do passo, o texto é `Buy <item> at the vendor`, e não `Buy mats at the AH`.
+- Dica `TRAIN` de passo futuro (aprende acima da perícia de agora) termina com ` at <perícia>`: no 103, o dono procurou o
+  Iron Buckle (125) e o Green Iron Leggings (130) no treinador sem saber que ainda não liberavam. `rota-03` confere o texto.
+- NEXT estacionado: a sobra a vender (`info.vender`) só chama o vendedor quando a rota acabou; com passo atual e sem
+  craft possível, o NEXT é a AH (no 138, sem Scan depois do `/reload` e sem barras, a sobra levava o NEXT ao vendedor).
+  No 103 do Ignatius, 7 sobras numa pilha maior (o vendedor só vende pilha inteira) prenderam o NEXT em `vendor` com o
+  botão desligado e o fluxo já na bolsa. `rota-31` confere (craft estacionado, vendor sem estacionar); mutação pega.
+- `/compra tolerance` aceita até 1000 (era 100). O limite da cotação (no máximo 5% acima do previsto) continua.
+- Medida com o `Dados.lua` real (BS 50 a 150, 20g 81s, 40 espaços, mercado no teto): antes, `chega=115`, motivo
+  `espaco`; estacionado, `chega=150`, motivo `fim`, com Rough Stone 212, Bronze Bar 262, Medium Leather 76, Heavy Stone
+  3, Iron Bar 123 e Heavy Grinding Stone 15 na AH (38 pilhas).
+- Bancada: `rota-31` (o vendedor agora só tem o fluxo do Copper Tube, a quantidade é a do passo, o pico estacionado é menor
+  que o antigo, a janela diz `Buy Weak Flux at the vendor`, o clique no vendedor compra só o do passo, `park off` e
+  `tolerance 1000`/`1001`); `rota-03` passou a 41 pilhas (o martelo do vendedor saiu do pico). Duas mutações conferidas
+  (produção sempre ocupando espaço e o texto antigo do vendedor): as duas quebram o `rota-31`. Rodada de 2026-12-17
+  (jogo aberto): `rota` 33 e `compra` 24, 0 erros. `testar-rota.mjs` R20 falha com 1 divergência (Alchemy 157-160,
+  Elixir of Fire Power, Lua 3 contra JS 2) também com o `Planejador.lua` da 0.5.3: veio da rota recalculada às 13h49, não
+  desta versão.
+
+### 17.1 Correio como depósito (0.6.2, 2026-12-18)
+
+Pedido do dono, comprando o Leatherworking 250-300 inteiro numa noite para craftar no dia seguinte: "Vou deixar tudo lá
+dentro mesmo, e só tirar o que eu precisar tirar". Estacionado, o pico de bolsa deixa de cortar a compra (o `falhou` do
+trecho de compra só devolve `espaco` sem estacionar); o que não cabe fica no correio, e o craft já pede `Take mail
+first` quando falta reagente na bolsa. Quando o pico passa de `espacos - 2`, `info.bolsaCurta = { pede, livres }` e o
+painel mostra `Keep it in the mail: needs <pede> bag slots, <livres> free` logo abaixo da linha BUY. Sem estacionar
+(`/compra park off`), a conta é a de antes. A compra no vendedor continua limitada ao que cabe na bolsa. Bancada:
+`rota-32` novo e `rota-04` com `park off`; `rota` 34 e `compra` 24, 0 erros; planejador 12; `testar-rota.mjs` 20, R20
+com 0 divergências. Mutação conferida (o corte por espaço de volta no estacionado): quebra o `rota-32`. Vale com `/reload`.

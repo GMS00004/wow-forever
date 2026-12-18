@@ -101,7 +101,8 @@ return {
       gasto = gasto + martelo
       b.igual(p.totais.gasto, gasto, "gasto total")
       b.igual(R.restante, gasto, "restante = gasto (nada na bolsa)")
-      b.igual(p.totais.espacos, 42, "pico de espacos: as 42 pilhas que chegam")
+      -- estacionado (CONTRATO 17, padrao): o martelo do vendedor fica fora do pico; eram 42 com ele
+      b.igual(p.totais.espacos, 41, "pico de espacos: as 41 pilhas que chegam da AH")
       b.igual(p.fabricar, {}, "fabricar vazio")
       b.igual(p.revenda, {}, "revenda vazia")
 
@@ -130,7 +131,7 @@ return {
       tem(b, "133 Rough Blasting Powder <= 15c  14s 63c", "linha de leilao 2")
       tem(b, "48 Heavy Stone <= 3s 89c  1g 35s 84c", "linha do Heavy Stone")
       tem(b, "+1 more", "12 linhas e o resto: o martelo")
-      tem(b, "TRAIN Rough Copper Bomb 1s 30c", "dica de treino")
+      tem(b, "TRAIN Rough Copper Bomb 1s 30c at 30", "dica de treino, com a pericia em que o treinador libera")
       tem(b, "[CRAFT] 119x Rough Dynamite 1-59", "craft 1")
       tem(b, "[CRAFT] 7x Rough Copper Bomb 59-65", "craft 2")
       tem(b, "[CRAFT] 10x Copper Tube 65-75", "craft 3")

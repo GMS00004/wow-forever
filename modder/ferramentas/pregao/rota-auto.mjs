@@ -47,6 +47,8 @@ export function argsDaRota(r) {
   if (r?.credito === false) a.push('--sem-credito');
   // A escolha da receita (secao 6.6): a mesma da rota de agora; rota sem o campo e de antes de 2026-11-28 e fica no padrao.
   if (r && Object.prototype.hasOwnProperty.call(r, 'confianca')) a.push('--confianca', String(r.confianca ?? 0));
+  // A especializacao (legado.mjs, 2026-12-18): receita de padrao com especializacao so entra com a magia aqui.
+  if (Array.isArray(r?.especializacao) && r.especializacao.length) a.push('--especializacao', r.especializacao.join(','));
   return a;
 }
 

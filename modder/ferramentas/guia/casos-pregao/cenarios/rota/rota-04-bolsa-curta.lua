@@ -1,4 +1,5 @@
--- Bolsa curta (CONTRATO 12.4, passo 6): 2 espacos por bolsa = 10 livres, pico permitido = espacos - 2 = 8. So o comeco do passo 1 cabe:
+-- Bolsa curta (CONTRATO 12.4, passo 6), com o estacionado desligado (/compra park off): desde a 0.6.2, estacionado, a
+-- bolsa nao corta a compra (rota-32). 2 espacos por bolsa = 10 livres, pico permitido = espacos - 2 = 8. So o comeco do passo 1 cabe:
 -- k crafts do Rough Dynamite pedem k Linen Cloth + k Rough Blasting Powder (ceil(k/20) pilhas cada) e dao 2k Rough Dynamite
 -- (ceil(k/10) pilhas, depois de consumir). Cabe enquanto 2 * ceil(k/20) <= 8 e ceil(k/10) <= 8: k = 80. Com 80 crafts a chance
 -- do 1 ao 29 e 1 e depois cai ate 59 (amarela 30, cinza 60): a pericia chega a 54 (formula do 12.4, rAvancar).
@@ -28,7 +29,10 @@ return {
   }),
   passos = {
     { abrir_leilao = true },
-    { chamar = function(b) b.igual(b.ns.espacosLivres(), 10, "10 espacos livres") end },
+    { chamar = function(b)
+      b.igual(b.ns.espacosLivres(), 10, "10 espacos livres")
+      CompraForeverDB.config.estacionar = false
+    end },
     { clique = "CompraForeverScan" },
     { ate_ocioso = true },
     { chamar = function(b)

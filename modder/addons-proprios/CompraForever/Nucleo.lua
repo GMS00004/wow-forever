@@ -6,7 +6,7 @@ local addon, ns = ...
 local floor, max = math.floor, math.max
 
 local PADROES = { duracao = 3, reserva = 0, desconto = 10, lucroMin = 50, margemMin = 5, grande = 10000, pequena = 3000,
-  tolerancia = 10, margem = 0 }
+  tolerancia = 10, margem = 0, estacionar = true }
 
 -- Profissoes da modalidade de rota (CONTRATO 12.3)
 ns.PROFS = {
@@ -413,7 +413,7 @@ end
 
 -- Alvos da modalidade de rota (secao 12.3): 150 e 225 sempre; os de cima so quando a rota gerada chega la
 -- (o ate de algum trecho de rotas.profs[slug]), porque sem trecho o plano so diria "lacuna".
-local ALVOS = { 150, 225, 250 }
+local ALVOS = { 150, 225, 250, 300 }
 local function alvosDe(slug)
   local rotas = rotasDados()
   local p = type(rotas.profs) == "table" and rotas.profs[slug]
@@ -525,6 +525,7 @@ function ns.entradaRota()
     prof = slug, rota = rota, itens = rotas.itens, alvo = m.alvo or 150, pericia = reg and reg.pericia, max = reg and reg.max,
     nivel = nivel, conhecidas = reg and reg.ids, bolsa = bolsa, correio = correio,
     dinheiro = ns.dinheiro(), espacos = ns.espacosLivres(), desconto = cfg.desconto, tolerancia = cfg.tolerancia,
+    estacionar = cfg.estacionar ~= false,
     margem = cfg.margem, escadas = ns.scan and ns.scan.escadas or {}, credito = rotas.credito ~= false,
     credVenda = rr.credito, fonte = rotas.fonte, ultimoFull = CompraForeverDB.ultimoFull, agora = time(),
   }
@@ -726,12 +727,12 @@ local function comandoCaca(arg)
   if ns.atualizarPainel then ns.atualizarPainel() end
 end
 
--- /compra key <TECLA|off>: tecla que clica o botao de acao, so com a AH aberta
+-- /compra key <TECLA|off>: tecla que clica o botao de acao, com a AH, o vendedor ou a janela da profissao aberta
 local function comandoTecla(arg)
   local a = strtrim(arg or "")
   local db = CompraForeverDB
   if a == "" then
-    dizer("key " .. (db.tecla or "none") .. " (only while the AH is open)")
+    dizer("key " .. (db.tecla or "none") .. " (only while the AH, a vendor or the profession window is open)")
     return
   end
   if string.lower(a) == "off" then
@@ -747,7 +748,7 @@ local function comandoTecla(arg)
   if string.upper(a) == db.teclaIsca then dizer(string.upper(a) .. " is already the bait key") return end
   db.tecla = string.upper(a)
   if ns.aplicarTecla then ns.aplicarTecla() end
-  dizer("key " .. db.tecla .. " clicks the action button while the AH is open")
+  dizer("key " .. db.tecla .. " clicks the action button while the AH, a vendor or the profession window is open")
 end
 
 -- /compra bait <item> <preco> [qtd]: isca a preco fixo no botao proprio; sem argumento mostra; off desliga
@@ -834,7 +835,7 @@ local function comandoModo(arg)
   end
   local p = achaProf(a)
   if not p then
-    dizer("usage: /compra mode [profit | <profession> [150|225|250]]")
+    dizer("usage: /compra mode [profit | <profession> [150|225|250|300]]")
     return
   end
   local alvos = alvosDe(p.slug)
@@ -941,13 +942,25 @@ local function comando(msg)
     dizer("desconto set to " .. cfg.desconto .. "%")
     ns.replanejar()
   elseif sub == "tolerance" or sub == "margin" then
-    local campo, lim = sub == "tolerance" and "tolerancia" or "margem", sub == "tolerance" and 100 or 50
+    local campo, lim = sub == "tolerance" and "tolerancia" or "margem", sub == "tolerance" and 1000 or 50
     if arg == "" then dizer(sub .. " is " .. (cfg[campo] or 0) .. "%") return end
     local v = tonumber(arg)
     if not v or v < 0 or v > lim then dizer(sub .. " must be 0-" .. lim) return end
     cfg[campo] = floor(v)
     dizer(sub .. " set to " .. cfg[campo] .. "%")
     ns.replanejar()
+  elseif sub == "park" then
+    -- secao 17: estacionado (padrao) conta na bolsa so o que vem da AH; off volta a contar vendedor e craftados
+    local a = string.lower(arg)
+    if a == "on" or a == "off" then
+      cfg.estacionar = (a == "on")
+      ns.replanejar()
+    elseif a ~= "" then
+      dizer("usage: /compra park [on|off]")
+      return
+    end
+    dizer("park " .. ((cfg.estacionar ~= false) and "on: bags count only AH mats; vendor mats bought at the craft spot, crafts sold there"
+      or "off: bags count vendor mats and crafts too"))
   elseif sub == "mode" then
     comandoModo(arg)
   elseif sub == "steps" then
@@ -981,7 +994,7 @@ local function comando(msg)
     cfg.duracao = v
     dizer("dur " .. v)
   else
-    dizer("/compra [reserva <valor> | desconto <0-99> | lucro <valor> | grande <valor> | pequena <valor> | mode [profit|<prof> [150|225|250]] | tolerance [0-100] | margin [0-50] | steps | chances | sonda [prof] | watch | unwatch | hunt | key | bait | baitkey | post | sell | duration]")
+    dizer("/compra [reserva <valor> | desconto <0-99> | lucro <valor> | grande <valor> | pequena <valor> | mode [profit|<prof> [150|225|250|300]] | tolerance [0-1000] | margin [0-50] | park [on|off] | steps | chances | sonda [prof] | watch | unwatch | hunt | key | bait | baitkey | post | sell | duration]")
   end
 end
 

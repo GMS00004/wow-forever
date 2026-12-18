@@ -48,12 +48,23 @@ return {
       b.igual(dizer(b, "mode eng abc"), { "CompraForever: target must be 150 or 225" }, "alvo texto invalido")
       b.igual(b.ns.modo(), { tipo = "rota", prof = "engineering", alvo = 150 }, "o modo nao mudou")
     end },
-    -- alvo 250 (0.4.1): so quando a rota gerada chega la; a Engineering do fixture para no 150, a Leatherworking real vai ao 250
+    -- alvo 250 (0.4.1) e 300 (0.6.1): so quando a rota gerada chega la; a Engineering do fixture para no 150, a
+    -- Leatherworking real vai ao 300
     { chamar = function(b)
       b.igual(b.ns.alvosDe("engineering"), { 150, 225 }, "Eng sem trecho acima do 225")
-      b.igual(b.ns.alvosDe("leatherworking"), { 150, 225, 250 }, "LW com o trecho 225-250")
+      b.igual(b.ns.alvosDe("leatherworking"), { 150, 225, 250, 300 }, "LW com os trechos 225-250 e 250-300")
       b.igual(dizer(b, "mode eng 250"), { "CompraForever: target must be 150 or 225" }, "eng 250 sem rota")
       b.igual(b.ns.modo(), { tipo = "rota", prof = "engineering", alvo = 150 }, "o modo nao mudou com o 250 da Eng")
+      local trechos = CompraForeverDados.rotas.profs.leatherworking.trechos
+      local t4 = trechos[#trechos]
+      trechos[#trechos] = nil
+      b.igual(b.ns.alvosDe("leatherworking"), { 150, 225, 250 }, "LW sem o trecho 250-300: sem o 300")
+      b.igual(dizer(b, "mode lw 300"), { "CompraForever: target must be 150, 225 or 250" }, "lw 300 sem o trecho")
+      trechos[#trechos + 1] = t4
+      b.igual(dizer(b, "mode lw 300"), { "CompraForever: Leatherworking not seen on this character: open it once",
+        "CompraForever: mode LW 300" }, "mode lw 300 (a LW nao esta gravada no fixture)")
+      b.igual(b.ns.modo(), { tipo = "rota", prof = "leatherworking", alvo = 300 }, "alvo 300")
+      b.igual(dizer(b, "mode eng"), { "CompraForever: mode Eng 150" }, "de volta a Eng 150")
     end },
     -- sem rota nos dados
     { chamar = function(b)
@@ -82,7 +93,7 @@ return {
     -- uso e profit
     { chamar = function(b)
       local f = dizer(b, "mode xyz")
-      b.igual(f, { "CompraForever: usage: /compra mode [profit | <profession> [150|225|250]]" }, "uso")
+      b.igual(f, { "CompraForever: usage: /compra mode [profit | <profession> [150|225|250|300]]" }, "uso")
       b.igual(dizer(b, "mode profit"), { "CompraForever: mode Profit" }, "mode profit")
       b.igual(b.ns.modo(), { tipo = "lucro" }, "modo de lucro")
       b.igual(CompraForeverCharDB.modo, { tipo = "lucro" }, "lucro gravado")

@@ -627,6 +627,9 @@ function ns.planejarRota(e)
   local desconto = e.desconto or 0
   local tolerancia = e.tolerancia or 0
   local margem = e.margem or 0
+  -- estacionado (secao 17): o dono crafta ao lado do treinador, com o vendedor ali; a bolsa so conta o que vem da AH e
+  -- do correio (o do vendedor ele compra na hora, e o craftado que ninguem consome ele vende ali mesmo)
+  local estacionar = e.estacionar == true
   local dinheiro = rmax(e.dinheiro or 0, 0)
   local espacos = e.espacos or 0
   local credito = e.credito ~= false
@@ -1090,17 +1093,27 @@ function ns.planejarRota(e)
     S.regs[#S.regs + 1] = S.rg
   end
 
-  -- pico de bolsa (espacos a mais que hoje): chegada das compras e do correio, depois consumo e producao
+  -- pico de bolsa (espacos a mais que hoje): chegada das compras e do correio, depois consumo e producao.
+  -- Estacionado: sem as compras do vendedor e sem a producao que nenhum passo consome.
   local function calcPico(S)
     local inv, sl, pil = {}, {}, {}
     local base, cur = 0, 0
+    local usados = nil
+    if estacionar then
+      usados = {}
+      for i = 1, #S.regs do
+        for id, n in pairs(S.regs[i].cons) do
+          if n > 0 then usados[id] = true end
+        end
+      end
+    end
     local function toca(id)
       if inv[id] == nil then
         local b = bolsa[id] or 0
         local p = pilhaDe(id)
         pil[id] = p
         local r = S.ids[id]
-        inv[id] = b + (correio[id] or 0) + (r and r.qtd or 0) + (r and r.vq or 0)
+        inv[id] = b + (correio[id] or 0) + (r and r.qtd or 0) + ((not estacionar and r and r.vq) or 0)
         base = base + rceil(b / p)
         sl[id] = rceil(inv[id] / p)
         cur = cur + sl[id]
@@ -1116,7 +1129,7 @@ function ns.planejarRota(e)
       sl[id] = n
     end
     for id, r in pairs(S.ids) do
-      if r.qtd or r.vq then toca(id) end
+      if r.qtd or (r.vq and not estacionar) then toca(id) end
     end
     for id in pairs(correio) do toca(id) end
     local pico = cur - base
@@ -1124,16 +1137,20 @@ function ns.planejarRota(e)
       local rg = S.regs[i]
       for id, n in pairs(rg.cons) do muda(id, -n) end
       if cur - base > pico then pico = cur - base end
-      for id, n in pairs(rg.prod) do muda(id, n) end
+      for id, n in pairs(rg.prod) do
+        if not usados or usados[id] then muda(id, n) end
+      end
       if cur - base > pico then pico = cur - base end
     end
     return pico
   end
 
+  -- Estacionado (0.6.1): a bolsa nao corta a compra; o correio guarda o que nao cabe e o dono tira so o que o passo pede
+  -- ("Vou deixar tudo la dentro mesmo, e so tirar o que eu precisar tirar"). O painel avisa (info.bolsaCurta).
   local function falhou(S)
     if S.fal then return S.curtos[1].tipo end
     if S.gasto > dinheiro then return "dinheiro" end
-    if calcPico(S) > espacos - 2 then return "espaco" end
+    if not estacionar and calcPico(S) > espacos - 2 then return "espaco" end
     return nil
   end
 
@@ -1290,6 +1307,9 @@ function ns.planejarRota(e)
   end)
   plano.totais.gasto = S.gasto
   if #S.regs > 0 then plano.totais.espacos = calcPico(S) end
+  if estacionar and plano.totais.espacos > espacos - 2 then
+    info.bolsaCurta = { pede = plano.totais.espacos, livres = espacos }
+  end
 
   -- treinar: receitas da rota (passos e F) nao conhecidas
   do
@@ -1344,6 +1364,43 @@ function ns.planejarRota(e)
     end
   end
 
+  -- vendedor agora (secao 17): estacionado, o vendedor compra so o que o passo atual pede (os reagentes diretos para os
+  -- crafts que faltam no passo, menos a bolsa; o resto do lote e a ferramenta e o padrao, inteiros); sem estacionar, tudo
+  plano.vendedorAgora = plano.vendedor
+  if estacionar then
+    local agora = {}
+    if atual then
+      local diretos, pede = {}, {}
+      local rgs = atual.rec.reagentes or RVAZIO
+      for i = 1, #rgs do diretos[rgs[i][1]] = (diretos[rgs[i][1]] or 0) + rgs[i][2] end
+      local function coleta(rec, nivelF)
+        local rr = rec.reagentes or RVAZIO
+        for i = 1, #rr do
+          pede[rr[i][1]] = true
+          local fo = atual.trecho.fontes and atual.trecho.fontes[rr[i][1]]
+          if fo and fo.f == "F" and receitas[fo.magia] and nivelF <= 3 then coleta(receitas[fo.magia], nivelF + 1) end
+        end
+      end
+      coleta(atual.rec, 1)
+      for i = 1, #plano.vendedor do
+        local v = plano.vendedor[i]
+        local q = 0
+        if v.tipo ~= "mat" then
+          q = v.qtd
+        elseif diretos[v.id] then
+          q = rmin(v.qtd, rmax(0, diretos[v.id] * atual.n - (bolsa[v.id] or 0)))
+        elseif pede[v.id] then
+          q = v.qtd
+        end
+        if q > 0 then
+          local custo = v.qtd > 0 and rfloor(v.custo * q / v.qtd) or 0
+          agora[#agora + 1] = { id = v.id, nome = v.nome, qtd = q, custo = custo, tipo = v.tipo, passo = v.passo }
+        end
+      end
+    end
+    plano.vendedorAgora = agora
+  end
+
   -- proximo
   local prox
   if noTeto then
@@ -1381,12 +1438,16 @@ function ns.planejarRota(e)
   if not prox then
     if #plano.leilao > 0 then
       prox = "ah"
-    elseif #plano.vendedor > 0 or next(info.vender) ~= nil then
+    elseif #plano.vendedorAgora > 0 or (not estacionar and next(info.vender) ~= nil) then
       prox = "vendor"
     elseif #plano.crafts > 0 then
       prox = "craft"
     elseif atual then
+      -- estacionado: a sobra se vende quando o dono passa no vendedor; ela nao segura o craft nem a ida a AH (secao 17;
+      -- no 103 e no 138 do Ignatius, sobras numa pilha maior prenderam o NEXT no vendedor com o botao desligado)
       prox = "ah"
+    elseif next(info.vender) ~= nil then
+      prox = "vendor"
     else
       prox = "none"
     end
