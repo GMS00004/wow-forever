@@ -195,7 +195,14 @@ local function aplicarTeclas()
   local n, falhas = 0, {}
   for _, par in ipairs(cfg.teclas) do
     local tecla, comando = par[1], par[2]
-    if GetBindingAction(tecla) ~= comando then
+    if comando == "NONE" then
+      -- tecla solta (0.14.0): tira o que o jogo poe nela por padrao, como o "bind = NONE"
+      -- do bindings-cache; SetBinding sem comando desfaz a tecla
+      if (GetBindingAction(tecla) or "") ~= "" then
+        pcall(SetBinding, tecla)
+        if (GetBindingAction(tecla) or "") == "" then n = n + 1 else falhas[#falhas + 1] = tecla end
+      end
+    elseif GetBindingAction(tecla) ~= comando then
       pcall(SetBinding, tecla, comando)
       if GetBindingAction(tecla) == comando then n = n + 1 else falhas[#falhas + 1] = tecla end
     end
@@ -597,13 +604,15 @@ SlashCmdList.UIFOREVER = function(texto)
   local comando = string.lower(string.match(texto or "", "^%s*(%S*)") or "")
   if comando == "bars" then
     aplicarLayout()
+  elseif comando == "meter" then
+    UIForever_RefazerMedidor()
   elseif comando == "hud" then
     UIForever_AlternarHUD()
   elseif comando == "quem" then
     local ok, erro = pcall(quemEstaAqui)
     if not ok then msg("erro: " .. tostring(erro)) end
   else
-    msg("commands: /uif bars (apply the class button layout once), /uif hud (hide or show the HUD, same as Ctrl+H), /uif quem (which frame is under the mouse)")
+    msg("commands: /uif bars (apply the class button layout once), /uif meter (damage meter windows back to the corner, side by side), /uif hud (hide or show the HUD, same as Ctrl+H), /uif quem (which frame is under the mouse)")
   end
 end
 
@@ -1847,6 +1856,41 @@ local function prepararMedidor()
     end
   end
   registrar("medidor: segunda janela " .. como)
+end
+
+-- /uif meter (0.14.0, dono, 2026-12-18: "quero que as barras de dps fiquem com o exato msm
+-- enquadramento do hexum"). Trocar o layout do Edit Mode muda o lugar do medidor, e o
+-- medidorMovido passava a tratar a troca como se o dono tivesse arrastado a janela: o UIForever
+-- parava de por a principal no canto. O comando torna o lugar do Edit Mode de agora a nova
+-- referencia, devolve a principal ao cfg.medidor.ponto e encosta a segunda a esquerda dela, do
+-- mesmo tamanho (o tamanho vem do layout do Edit Mode). O motor guarda a segunda no logout.
+-- Mesmas regras da secao: so SetPoint e SetSize do motor, fora de combate e fora do Edit Mode.
+function UIForever_RefazerMedidor()
+  local c = cfg.medidor
+  local dm = _G.DamageMeter
+  if not (c and c.ligado and c.ponto and dm) then msg("damage meter: off in the config or missing in this client"); return end
+  if emCombate() then msg("in combat, try again out of combat"); return end
+  if EditModeManagerFrame and EditModeManagerFrame:IsShown() then msg("close Edit Mode first, then type /uif meter again"); return end
+  local lugar = lugarEditMode(dm)
+  if not lugar then msg("damage meter: Edit Mode position not ready, try again in a moment"); return end
+  UIForeverCharDB.medidorEditMode = lugar
+  posicionarMedidor()
+  -- a segunda le a posicao da principal, que o motor so recalcula depois do SetPoint
+  depois(0.2, function()
+    local w = _G.DamageMeterSessionWindow2
+    local como
+    if not w then
+      como = "one window (the second one is closed)"
+    elseif emCombate() then
+      como = "main window placed; second one waits (combat), type /uif meter again"
+    elseif colocarSegunda(w, dm) then
+      como = "two windows side by side"
+    else
+      como = "main window placed; second one could not be read"
+    end
+    msg("damage meter: " .. como .. ".")
+    registrar("medidor (/uif meter): referencia " .. lugar .. "; " .. como)
+  end)
 end
 
 ---------------------------------------------------------------------------

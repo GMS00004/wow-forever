@@ -331,6 +331,10 @@ UIForeverConfig.teclas = {
   { "4", "ACTIONBUTTON4" }, { "5", "ACTIONBUTTON5" }, { "6", "ACTIONBUTTON6" },
   { "Q", "ACTIONBUTTON7" }, { "E", "ACTIONBUTTON8" }, { "R", "ACTIONBUTTON9" },
   { "F", "ACTIONBUTTON10" }, { "T", "ACTIONBUTTON11" }, { "G", "ACTIONBUTTON12" },
+  -- "=" solto, como no bindings-cache do Hexumlite ("bind = NONE"): sem ele o botao 12 mostra
+  -- "=" no lugar do G. Pedido do dono em 2026-12-18 (Rurik com as teclas do Hexumlite).
+  -- "NONE" desfaz a tecla (UIForever.lua, secao 2, desde a 0.14.0).
+  { "=", "NONE" },
 
   { "SHIFT-1", "MULTIACTIONBAR3BUTTON1" }, { "SHIFT-2", "MULTIACTIONBAR3BUTTON2" },
   { "SHIFT-3", "MULTIACTIONBAR3BUTTON3" }, { "SHIFT-4", "MULTIACTIONBAR3BUTTON4" },
