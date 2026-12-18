@@ -142,6 +142,17 @@ Assert-Igual @(16001) $tf.Info.Interfaces 'Get-TocDoForever interfaces do Camelo
 Assert-Igual 2 @($tf.TocsPresentes).Count 'Get-TocDoForever TocsPresentes'
 $tg = Get-TocDoForever -PastaAddon (Join-Path $fontes 'AddonA')
 Assert-Igual 'generico' $tg.Tipo 'Get-TocDoForever generico'
+# _Mainline.toc (2026-12-18, ShamanPower): vence o .toc comum, perde para o _Forever/_Camelot
+$pastaMl = Join-Path $a.Base 'mainline\AddonMl'
+[void](New-Item -ItemType Directory -Path $pastaMl -Force)
+Set-Content -LiteralPath (Join-Path $pastaMl 'AddonMl.toc') -Value "## Interface: 20506`n## Title: AddonMl" -Encoding ASCII
+Set-Content -LiteralPath (Join-Path $pastaMl 'AddonMl_Mainline.toc') -Value "## Interface: 120100, 16001`n## Title: AddonMl" -Encoding ASCII
+$tm = Get-TocDoForever -PastaAddon $pastaMl
+Assert-Igual 'mainline' $tm.Tipo 'Get-TocDoForever prefere o _Mainline.toc ao comum: tipo'
+Assert-Igual 'AddonMl_Mainline.toc' ([IO.Path]::GetFileName($tm.Arquivo)) 'Get-TocDoForever prefere o _Mainline.toc ao comum: arquivo'
+Assert-Verdade ((Test-AddonForever -PastaAddon $pastaMl -Interface 16001).Compativel) 'Test-AddonForever aceita o _Mainline.toc com 16001'
+Set-Content -LiteralPath (Join-Path $pastaMl 'AddonMl_Forever.toc') -Value "## Interface: 16001`n## Title: AddonMl" -Encoding ASCII
+Assert-Igual 'forever' (Get-TocDoForever -PastaAddon $pastaMl).Tipo 'Get-TocDoForever: _Forever vence o _Mainline'
 $pastaVazia = Join-Path $a.Base 'vazia\SemToc'
 [void](New-Item -ItemType Directory -Path $pastaVazia -Force)
 $tn = Get-TocDoForever -PastaAddon $pastaVazia

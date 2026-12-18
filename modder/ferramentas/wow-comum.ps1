@@ -428,6 +428,15 @@ function Get-TocDoForever {
         $achou = @($presentes | Where-Object { $_ -ieq $c }) | Select-Object -First 1
         if ($achou) { $escolhido = $achou; $tipo = 'forever'; break }
     }
+    # O cliente do Forever tambem le o _Mainline.toc (2026-12-18): o Blizzard_WorldMap do proprio cliente so
+    # tem Blizzard_WorldMap_Mainline.toc, com linhas [AllowLoadGameType camelot] (Ketho/wow-ui-source-forever).
+    # O ShamanPower poe a Interface do Forever (16001) so nele; o .toc comum dele e o da TBC (20506).
+    if (-not $escolhido) {
+        foreach ($c in @("${nome}_Mainline.toc", "${nome}-Mainline.toc")) {
+            $achou = @($presentes | Where-Object { $_ -ieq $c }) | Select-Object -First 1
+            if ($achou) { $escolhido = $achou; $tipo = 'mainline'; break }
+        }
+    }
     if (-not $escolhido) {
         $achou = @($presentes | Where-Object { $_ -ieq "$nome.toc" }) | Select-Object -First 1
         if ($achou) { $escolhido = $achou; $tipo = 'generico' }

@@ -110,45 +110,78 @@ GuiaForeverDicas = {
       { texto = "Traps share a 30 s cooldown since 11/03.", fonte = "Method" },  -- origem: hexumlite-bull.md:103
     },
   },
+  -- Rurik Thunderfist. Fonte: Nizar GG, video de 2026-12-14 (comum\fontes\builds\nizargg-shaman.md, com os
+  -- tempos), escolhido pelo dono em 2026-12-18 como "fonte da verdade"; substitui o DoubleZug e a Method.
+  -- Niveis das magias: Naowh (TrainingData.lua) onde o video nao diz. Armas: os niveis do video sao
+  -- aproximados ("early 20s", "30s"); a Greathammer do 15 e a maca com Fiery sao do kit do dono (2026-12-16/18).
   SHAMAN = {
     personagem = "Rurik Thunderfist",
     magias = {   -- em ordem crescente de nivel
-      { nivel = 10, id = 3599, texto = "Searing Totem.", fonte = "Method" },  -- origem: rurik-thunderfist.md:129
-      { nivel = 12, id = 408341, texto = "Fire Nova: only with spare mana; the threat goes to you.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:76
-      { nivel = 20, id = 2645, texto = "Ghost Wolf (40% speed).", fonte = "Method" },  -- origem: rurik-thunderfist.md:131
-      { nivel = 20, id = 408510, texto = "Water Shield: always.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:73
-      { nivel = 20, id = 324, texto = "Lightning Shield: only with full mana between pulls.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:73
-      { nivel = 26, id = 8190, texto = "Magma Totem: almost never while leveling.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:75
-      { nivel = 30, texto = "Respec at the trainer: needs a good two-handed weapon.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:54
-      { nivel = 30, id = 17364, texto = "Stormstrike (talent, from the respec).", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:54
-      { nivel = 32, id = 8512, texto = "Windfury Totem, for the group.", fonte = "Method" },  -- origem: rurik-thunderfist.md:135
-      { nivel = 46, id = 408498, texto = "Maelstrom Weapon: only worth it for Lightning Bolt; release at 5 stacks.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:78
-      { nivel = 51, id = 425336, texto = "Rage of the Farseer: Bloodlust for you alone, with attack speed.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:44
+      { nivel = 1, id = 8017, texto = "Rockbiter Weapon: train it right away (10 copper); keep it on your weapon until 10.", fonte = "Nizar GG", magia = "Rockbiter Weapon" },
+      { nivel = 1, id = 403, texto = "Lightning Bolt to pull; it falls off as Enhancement, so phase it out after 10.", fonte = "Nizar GG", magia = "Lightning Bolt" },
+      { nivel = 4, id = 8042, texto = "Earth Shock: your interrupt, every 6 s.", fonte = "Nizar GG", magia = "Earth Shock" },
+      { nivel = 6, id = 2484, texto = "Earthbind Totem gets mobs off you in a tight spot.", fonte = "Nizar GG", magia = "Earthbind Totem" },
+      { nivel = 8, id = 324, texto = "Lightning Shield: keep it up as much as you can; it damages whoever hits you.", fonte = "Nizar GG", magia = "Lightning Shield" },
+      { nivel = 8, id = 5730, texto = "Stoneclaw Totem: the other escape totem for sticky pulls.", fonte = "Nizar GG", magia = "Stoneclaw Totem" },
+      { nivel = 10, id = 8050, texto = "Flame Shock: worth it unless the mob dies within a second.", fonte = "Nizar GG", magia = "Flame Shock" },
+      { nivel = 10, id = 8024, texto = "Flametongue Weapon: from 10, use whichever imbue you trained last, Flametongue or Rockbiter.", fonte = "Nizar GG", magia = "Flametongue Weapon" },
+      { nivel = 10, id = 3599, texto = "Searing Totem on every single-target pull.", fonte = "Nizar GG", magia = "Searing Totem" },
+      { nivel = 10, id = 8075, texto = "Strength of Earth Totem: only for long fights until 32; from 32 it is part of your totem set.", fonte = "Nizar GG", magia = "Strength of Earth Totem" },
+      { nivel = 12, id = 408341, texto = "Fire Nova with the Searing Totem when you have mana, mainly on two or more mobs.", fonte = "Nizar GG", magia = "Fire Nova" },
+      { nivel = 20, id = 2645, texto = "Ghost Wolf (40% speed); instant with Improved Ghost Wolf at 27.", fonte = "Nizar GG", magia = "Ghost Wolf" },
+      { nivel = 20, id = 36936, texto = "Totemic Recall to move your totems, every 30 s.", fonte = "Nizar GG", magia = "Totemic Recall" },
+      { nivel = 25, id = 17364, texto = "Stormstrike (talent): the big power spike; your next Earth Shock or Lightning Bolt does 20% more.", fonte = "Nizar GG", magia = "Stormstrike" },
+      { nivel = 26, id = 8190, texto = "Magma Totem for packs and dungeons; Searing Totem for one mob.", fonte = "Nizar GG", magia = "Magma Totem" },
+      { nivel = 26, id = 5675, texto = "Mana Spring Totem: your water totem from now on.", fonte = "Nizar GG", magia = "Mana Spring Totem" },
+      { nivel = 28, id = 8227, texto = "Optional, 28 to 32: Flametongue Totem with Rockbiter on the weapon.", fonte = "Nizar GG", magia = "Flametongue Totem" },
+      { nivel = 30, id = 8232, texto = "Windfury Weapon: your imbue from 30 to 60; drop Rockbiter and Flametongue.", fonte = "Nizar GG", magia = "Windfury Weapon" },
+      { nivel = 32, id = 8512, texto = "Windfury Totem together with the Windfury Weapon, always.", fonte = "Nizar GG", magia = "Windfury Totem" },
+      { nivel = 35, id = 408498, texto = "Maelstrom Weapon (talent): at 5 stacks, an instant free Lightning Bolt; 4 or fewer is not worth it.", fonte = "Nizar GG", magia = "Maelstrom Weapon" },
+      { nivel = 40, id = 425336, texto = "Rage of the Farseer (talent): 30% attack speed for 25 s.", fonte = "Nizar GG", magia = "Rage of the Farseer" },
     },
     armas = {
-      { de = 1, ate = 29, texto = "One-hander and shield until Stormstrike.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:71
-      { de = 1, ate = 60, texto = "Keep a one-hander and shield in your bags, with a swap macro, for pulls that go wrong.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:71
-      { de = 1, ate = 60, texto = "Rockbiter, Flametongue and Windfury are similar; Frostbrand is behind; use the newest rank.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:72
-      { de = 30, ate = 60, texto = "After Stormstrike, a two-hander, the slowest possible; weapon DPS above all.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:71
+      { de = 1, ate = 14, texto = "With gold from your main: a one-hand mace with the highest top damage, with Fiery Weapon, and a shield with Strength and Intellect.", fonte = "Nizar GG" },
+      { de = 15, ate = 21, texto = "Ironforge Greathammer, from the Old Ironforge Incursion (Hall of Thanes), with Fiery Weapon.", fonte = "you" },
+      { de = 20, ate = 60, texto = "Skip Rage of the Storm from the class quest: hours of grinding for a weapon a quest reward beats in about 5 levels.", fonte = "Nizar GG" },
+      { de = 22, ate = 25, texto = "Early 20s: Headbasher, a quest reward (name from the video captions).", fonte = "Nizar GG" },
+      { de = 25, ate = 60, texto = "Always a two-hander after Stormstrike: it hits for 100% weapon damage, so the top damage number matters.", fonte = "Nizar GG" },
+      { de = 26, ate = 31, texto = "A few levels later: Heavehammer, from the excavation dungeon.", fonte = "Nizar GG" },
+      { de = 32, ate = 36, texto = "30s: Defender of Dalaran, a quest reward (name from the video captions).", fonte = "Nizar GG" },
+      { de = 37, ate = 41, texto = "Late 30s: Bonebiter, a quest reward.", fonte = "Nizar GG" },
+      { de = 42, ate = 49, texto = "40s: the 'bigger rock on a bigger stick' quest weapon.", fonte = "Nizar GG" },
+      { de = 50, ate = 54, texto = "50s: Bonecrusher, from Dire Maul; pre-BiS from about 55.", fonte = "Nizar GG" },
     },
     pets = {},
     rotacao = {
-      { de = 1, ate = 60, texto = "One or two Lightning Bolts, then Flame Shock; without Flame Shock, Earth Shock first.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:74
-      { de = 1, ate = 60, texto = "Then melee and Stormstrike on cooldown.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:74
-      { de = 1, ate = 60, texto = "With Shamanistic Focus or high mana, Earth Shock on cooldown.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:74
-      { de = 1, ate = 60, texto = "Searing Totem is the most efficient.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:75
-      { de = 1, ate = 60, texto = "On a group of mobs, plant the totems in the middle and pull the mobs to them.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:75
-      { de = 1, ate = 60, texto = "Stoneclaw Totem holds two mobs while you kill the first.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:76
-      { de = 1, ate = 60, texto = "Fire Nova only with spare mana (it generates threat on you, so let Stoneclaw pulse first).", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:76
+      { de = 1, ate = 9, texto = "Rockbiter on the weapon, pull with Lightning Bolt, shock it when it reaches you, melee until it dies.", fonte = "Nizar GG", prio = 1 },
+      { de = 8, ate = 60, texto = "Keep Lightning Shield up.", fonte = "Nizar GG", requer = "Lightning Shield", prio = 1 },
+      { de = 8, ate = 60, texto = "Tight spot: Earthbind Totem and Stoneclaw Totem get mobs off you.", fonte = "Nizar GG", requer = "Stoneclaw Totem" },
+      { de = 10, ate = 24, texto = "Searing Totem, Flame Shock, melee, and Earth Shock every time it is ready.", fonte = "Nizar GG", requer = "Flame Shock", prio = 1 },
+      { de = 10, ate = 29, texto = "Imbue: whichever you trained last, Flametongue or Rockbiter (at 16, Rockbiter rank 3).", fonte = "Nizar GG", requer = "Flametongue Weapon" },
+      { de = 12, ate = 60, texto = "Pull mobs into your totems instead of moving them; Fire Nova on the Searing Totem for AoE.", fonte = "Nizar GG", requer = "Fire Nova" },
+      { de = 25, ate = 60, texto = "Flame Shock to pull, Stormstrike, then Earth Shock; after that, both on cooldown.", fonte = "Nizar GG", requer = "Stormstrike", prio = 1 },
+      { de = 25, ate = 60, texto = "Stormstrike before Earth Shock, unless you must interrupt a cast right now.", fonte = "Nizar GG", requer = "Stormstrike" },
+      { de = 25, ate = 60, texto = "Most mobs die to a Stormstrike and an Earth Shock when Windfury procs; the full rotation is for elites and bosses.", fonte = "Nizar GG", requer = "Stormstrike" },
+      { de = 30, ate = 60, texto = "Windfury Weapon at all times; from 32, Windfury Totem too.", fonte = "Nizar GG", requer = "Windfury Weapon", prio = 1 },
+      { de = 32, ate = 60, texto = "Totems right before the pull: Windfury, Strength of Earth, Mana Spring, and Searing (one mob) or Magma (packs).", fonte = "Nizar GG", requer = "Windfury Totem" },
+      { de = 35, ate = 60, texto = "At 5 Maelstrom stacks: Lightning Bolt, best right after a Stormstrike or to finish a low mob.", fonte = "Nizar GG", requer = "Maelstrom Weapon", prio = 1 },
     },
     atributos = {
-      { texto = "Weapon DPS > Intellect > Stamina and Spirit > spell damage > Agility > Strength.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:61
+      { texto = "Strength > Intellect > Spirit > the rest. Agility and Stamina matter little while leveling.", fonte = "Nizar GG" },
+      { texto = "On the auction house, anything 'of the Gorilla' has Strength and Intellect; check for upgrades every 5 levels.", fonte = "Nizar GG" },
     },
     notas = {
-      { texto = "Earth Shock rank 1 on the bar to interrupt without mana.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:74
-      { texto = "Healing Wave, never Lesser: max rank and one 2 or 3 ranks below on the bar.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:77
-      { texto = "Build the water totem chain bit by bit while leveling.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:79
-      { texto = "Ghost Wolf on long stretches without mobs; with mobs on the way, kill them as you go.", fonte = "DoubleZug" },  -- origem: doublezug-shaman.md:80
+      { texto = "Longjaw Mud Snapper the whole way: attack power and 5% more XP per kill.", fonte = "Nizar GG" },
+      { texto = "Ghost Wolf when the guide arrow says under about 235 yards; mount above that. Ghost Wolf also works indoors.", fonte = "Nizar GG" },
+      { texto = "Mana: Mana Well campfire (Alchemy) and the Spirit one (Tailoring); no Restoration points needed.", fonte = "Nizar GG" },
+      { texto = "Still short on mana: move the last 8 Elemental points to Mindfulness.", fonte = "Nizar GG" },
+      { texto = "At 52-53, Reverberation 2 instead of Call of Flame works too; the video took Call of Flame.", fonte = "Nizar GG" },
+      { texto = "With the Talented perk at max, every talent point comes 5 levels earlier.", fonte = "Nizar GG" },
+    },
+    lembretes = { { nivel = 8, magia = "Lightning Shield", id = 324, texto = "Lightning Shield is off: put it back up.", fonte = "Nizar GG" } },
+    marcos = {
+      { nivel = 1, ate = 9, magia = "Rockbiter Weapon", id = 8017, texto = "Train Rockbiter Weapon now (10 copper): unlike your other level 1 spells, it must be learned.", fonte = "Nizar GG" },
+      { nivel = 44, ate = 44, texto = "Respec before Elemental: Elemental Weapons down to 1/3, Anticipation up to 3/3. The first respec is cheap.", fonte = "Nizar GG" },
     },
   },
   -- Ignatius Stonejaw (Protection, tanque da dupla). Fontes: jogadores\guilherme\personagens\ignatius-stonejaw.md

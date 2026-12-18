@@ -477,6 +477,43 @@ UIForeverConfig.barras = {
     -- barra 5 (recargas da rotacao, sem tecla): sem slots 49 a 59 fixos; as magias vem de
     -- UIForeverConfig.barraRecargas.PALADIN. Sem barra 6 (clique).
   },
+  -- Rurik Thunderfist (Dwarf, Shaman Enhancement), 2026-12-18: mapa aprovado pelo dono, da rotacao do
+  -- Nizar GG (comum\fontes\builds\nizargg-shaman.md). Sem macros proprias. Teclas: as de sempre.
+  SHAMAN = {
+    -- barra 1: 1 2 3 4 5 6 Q E R F T G
+    [1] = { magia = "Lightning Bolt" },
+    [2] = { magia = "Flame Shock" },
+    [3] = { magia = "Earth Shock" },
+    [4] = { magia = "Stormstrike" },
+    [5] = { magia = "Searing Totem" },
+    [6] = { magia = "Fire Nova" },
+    [7] = { magia = "Lightning Shield" },
+    [8] = { magia = "Ghost Wolf" },
+    [9] = { magia = "Healing Wave" },
+    [10] = { magia = "Rockbiter Weapon" },
+    [11] = { magia = "Flametongue Weapon" },
+    [12] = { magia = "Windfury Weapon" },
+    -- barra 2 (rodape): Z X V Ctrl+1 Ctrl+2 Ctrl+3 Ctrl+4 mouse4 mouse5
+    [13] = { magia = "Cure Poison" },
+    [14] = { magia = "Cure Disease" },
+    [15] = { macro = "RXPTargeting" },
+    [16] = { magia = "Lesser Healing Wave" },
+    [17] = { magia = "Chain Lightning" },
+    [20] = { magia = "Rage of the Farseer" },
+    -- barra 3: Shift + 1 2 3 4 5 6 Q E R F T G
+    [25] = { magia = "Strength of Earth Totem" },
+    [26] = { magia = "Windfury Totem" },
+    [27] = { magia = "Mana Spring Totem" },
+    [28] = { magia = "Magma Totem" },
+    [29] = { magia = "Stoneclaw Totem" },
+    [30] = { magia = "Earthbind Totem" },
+    [31] = { magia = "Totemic Recall" },
+    [32] = { magia = "Flametongue Totem" },
+    [33] = { magia = "Frost Shock" },
+    [34] = { magia = "Purge" },
+    [35] = { magia = "Tremor Totem" },
+    [36] = { magia = "Astral Recall" },
+  },
 }
 
 -- 4b. Barra 5 compacta (0.6.0). Para cada classe, as magias na ordem do nivel em
@@ -553,6 +590,7 @@ UIForeverConfig.cvars = {
 -- personagem, so para a classe da linha.
 UIForeverConfig.cvarsClasse = {
   PALADIN = { { "AutoPushSpellToActionBar", "0" } },
+  SHAMAN = { { "AutoPushSpellToActionBar", "0" } },  -- Rurik, do 1 (2026-12-18), para o mapa da barras.SHAMAN valer
 }
 
 -- 6. Barra de experiencia com a cara original da Blizzard (pedido do dono em

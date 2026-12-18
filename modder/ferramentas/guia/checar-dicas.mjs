@@ -47,6 +47,7 @@ const FONTES = [
   'Jurdi',
   'DwarfLord (beta)',
   'Blizzard', // nota oficial de 03/11 (ficha do Ignatius Stonejaw)
+  'Nizar GG', // xama do Rurik (comum\fontes\builds\nizargg-shaman.md), 2026-12-18
   'ReptilioPlays', // Leatherworking (comum\fontes\profissoes\reptilio-leatherworking.md), 2026-11-13
 ];
 const permitidos = (lista) => {

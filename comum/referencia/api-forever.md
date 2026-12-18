@@ -15,6 +15,7 @@ Conferido em 2026-11-03. Marcas: `[página]` = página aberta pelo WebFetch (res
 Todos `[página]` (Forever Mastery, lido em 2026-11-03, em `forever.md`):
 
 - **Sufixo de arquivo só do Forever:** `<Nome>_Forever.toc` ou `<Nome>_Camelot.toc` (também `-Forever` e `-Camelot`, como o `Get-TocDoForever` da biblioteca aceita). Quando existe, ele vence o `<Nome>.toc` comum.
+- **O Forever também lê o `<Nome>_Mainline.toc`:** no código da interface do próprio cliente, o `Blizzard_WorldMap` só tem `Blizzard_WorldMap_Mainline.toc`, com linhas `[AllowLoadGameType camelot]` (Ketho/wow-ui-source-forever, lido em 2026-12-18). O ShamanPower 3.0.9.24 põe a Interface do Forever (`120100, 16001`) só nesse arquivo; o `.toc` comum dele é o da TBC (20506). Desde 2026-12-18 o `Get-TocDoForever` escolhe `_Forever`/`_Camelot`, depois `_Mainline`, depois o comum; a ordem entre `_Forever` e `_Mainline` quando os dois existem é suposição (nenhum addon instalado tem os dois). `[página]`
 - **Marcador dentro de um TOC comum:** `[AllowLoadGameType camelot]` numa linha `## Title:`, `## AllowLoadGameType:` ou em qualquer linha. A biblioteca lê esses tokens (`Get-TocInfo`).
 - **Lista de Interface:** `## Interface: 16001` (versão 1.60.1). O Classic Era é 11509; addon só do Classic Era não carrega no Forever. O número pode mudar no lançamento: conferir de novo depois do patch. `[página]`
 - **Conferir a Interface no jogo:** `/dump select(4, GetBuildInfo())`. `[página]` (Endgame Tools)

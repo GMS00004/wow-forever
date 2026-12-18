@@ -142,6 +142,52 @@ GuiaForeverTeclas = {
     { g = "Other keys", k = "Shift+M", tecla = "SHIFT-M", n = 1, f = "you", s = "big minimap on / off" },
     { g = "Other keys", k = "J", tecla = "J", n = 1, f = "you", s = "this guide" },
   },
+  -- Rurik Thunderfist (Shaman Enhancement), 2026-12-18: mapa aprovado pelo dono, montado da rotacao do
+  -- Nizar GG (comum\fontes\builds\nizargg-shaman.md) nas teclas de sempre; niveis do Naowh (TrainingData).
+  -- Sem macros proprias: o video nao traz nenhuma. Botoes: UIForever\Config.lua, barras.SHAMAN.
+  SHAMAN = {
+    -- barra 1
+    { g = "Main bar", k = "1", tecla = "1", n = 1, f = "Nizar GG", rot = "1", id = 403, s = "Lightning Bolt: pull; at 5 Maelstrom stacks, the instant nuke" },
+    { g = "Main bar", k = "2", tecla = "2", n = 10, f = "Nizar GG", rot = "2", id = 8050, s = "Flame Shock" },
+    { g = "Main bar", k = "3", tecla = "3", n = 4, f = "Nizar GG", rot = "3", id = 8042, s = "Earth Shock: also your interrupt" },
+    { g = "Main bar", k = "4", tecla = "4", n = 25, f = "Nizar GG", rot = "4", id = 17364, s = "Stormstrike (talent)" },
+    { g = "Main bar", k = "5", tecla = "5", n = 10, f = "Nizar GG", rot = "5", id = 3599, s = "Searing Totem" },
+    { g = "Main bar", k = "6", tecla = "6", n = 12, f = "Nizar GG", rot = "6", id = 408341, s = "Fire Nova" },
+    { g = "Main bar", k = "Q", tecla = "Q", n = 8, f = "Nizar GG", rot = "Q", id = 324, s = "Lightning Shield" },
+    { g = "Main bar", k = "E", tecla = "E", n = 20, f = "Nizar GG", rot = "E", id = 2645, s = "Ghost Wolf" },
+    { g = "Main bar", k = "R", tecla = "R", n = 1, f = "Naowh", rot = "R", id = 331, s = "Healing Wave" },
+    { g = "Main bar", k = "F", tecla = "F", n = 1, f = "Nizar GG", rot = "F", id = 8017, s = "Rockbiter Weapon" },
+    { g = "Main bar", k = "T", tecla = "T", n = 10, f = "Nizar GG", rot = "T", id = 8024, s = "Flametongue Weapon" },
+    { g = "Main bar", k = "G", tecla = "G", n = 30, f = "Nizar GG", rot = "G", id = 8232, s = "Windfury Weapon" },
+    -- barra 3 (Shift)
+    { g = "Shift bar", k = "Shift+1", tecla = "SHIFT-1", n = 10, f = "Nizar GG", rot = "S1", id = 8075, s = "Strength of Earth Totem" },
+    { g = "Shift bar", k = "Shift+2", tecla = "SHIFT-2", n = 32, f = "Nizar GG", rot = "S2", id = 8512, s = "Windfury Totem" },
+    { g = "Shift bar", k = "Shift+3", tecla = "SHIFT-3", n = 26, f = "Nizar GG", rot = "S3", id = 5675, s = "Mana Spring Totem" },
+    { g = "Shift bar", k = "Shift+4", tecla = "SHIFT-4", n = 26, f = "Nizar GG", rot = "S4", id = 8190, s = "Magma Totem" },
+    { g = "Shift bar", k = "Shift+5", tecla = "SHIFT-5", n = 8, f = "Nizar GG", rot = "S5", id = 5730, s = "Stoneclaw Totem" },
+    { g = "Shift bar", k = "Shift+6", tecla = "SHIFT-6", n = 6, f = "Nizar GG", rot = "S6", id = 2484, s = "Earthbind Totem" },
+    { g = "Shift bar", k = "Shift+Q", tecla = "SHIFT-Q", n = 20, f = "Nizar GG", rot = "SQ", id = 36936, s = "Totemic Recall" },
+    { g = "Shift bar", k = "Shift+E", tecla = "SHIFT-E", n = 28, f = "Nizar GG", rot = "SE", id = 8227, s = "Flametongue Totem" },
+    { g = "Shift bar", k = "Shift+R", tecla = "SHIFT-R", n = 20, f = "Naowh", rot = "SR", id = 8056, s = "Frost Shock" },
+    { g = "Shift bar", k = "Shift+F", tecla = "SHIFT-F", n = 12, f = "Naowh", rot = "SF", id = 370, s = "Purge" },
+    { g = "Shift bar", k = "Shift+T", tecla = "SHIFT-T", n = 18, f = "Nizar GG", rot = "ST", id = 8143, s = "Tremor Totem" },
+    { g = "Shift bar", k = "Shift+G", tecla = "SHIFT-G", n = 30, f = "Nizar GG", rot = "SG", id = 556, s = "Astral Recall" },
+    -- barra 2 e mouse
+    { g = "Bar 2 and mouse", k = "Z", tecla = "Z", n = 16, f = "Nizar GG", rot = "Z", id = 526, s = "Cure Poison" },
+    { g = "Bar 2 and mouse", k = "X", tecla = "X", n = 22, f = "Nizar GG", rot = "X", id = 2870, s = "Cure Disease" },
+    { g = "Bar 2 and mouse", k = "V", tecla = "V", n = 1, f = "RestedXP", rot = "V", icone = "Interface\\Icons\\INV_Misc_Map_01",
+      s = "RXPTargeting: targets the NPC or mob of the current RestedXP step" },
+    { g = "Bar 2 and mouse", k = "Ctrl+1", tecla = "CTRL-1", n = 20, f = "Naowh", rot = "C1", id = 8004, s = "Lesser Healing Wave" },
+    { g = "Bar 2 and mouse", k = "Ctrl+2", tecla = "CTRL-2", n = 32, f = "Naowh", rot = "C2", id = 421, s = "Chain Lightning" },
+    { g = "Bar 2 and mouse", k = "Mouse 4 (side)", tecla = "BUTTON4", n = 40, f = "Nizar GG", rot = "M4", id = 425336, s = "Rage of the Farseer (talent)" },
+    -- outras teclas
+    { g = "Other keys", k = "A / D", n = 1, f = "you", s = "strafe left / right" },
+    { g = "Other keys", k = "Ctrl+X", tecla = "CTRL-X", n = 1, f = "you", s = "sit / stand (moves down in water)" },
+    { g = "Other keys", k = "Ctrl+R", tecla = "CTRL-R", n = 1, f = "you", s = "reply to whisper" },
+    { g = "Other keys", k = "Ctrl+V", tecla = "CTRL-V", n = 1, f = "you", s = "nameplates on / off" },
+    { g = "Other keys", k = "Shift+M", tecla = "SHIFT-M", n = 1, f = "you", s = "big minimap on / off" },
+    { g = "Other keys", k = "J", tecla = "J", n = 1, f = "you", s = "this guide" },
+  },
 }
 
 -- Aba Keys (janela 1.2) ----------------------------------------------------------------
