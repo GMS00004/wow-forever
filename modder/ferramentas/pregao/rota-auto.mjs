@@ -49,6 +49,8 @@ export function argsDaRota(r) {
   if (r && Object.prototype.hasOwnProperty.call(r, 'confianca')) a.push('--confianca', String(r.confianca ?? 0));
   // A especializacao (legado.mjs, 2026-12-18): receita de padrao com especializacao so entra com a magia aqui.
   if (Array.isArray(r?.especializacao) && r.especializacao.length) a.push('--especializacao', r.especializacao.join(','));
+  // Receita tirada da conta por escolha do dono (legado.mjs --sem-receita, 2026-12-18): fica fora tambem no recalculo.
+  if (Array.isArray(r?.semReceita) && r.semReceita.length) a.push('--sem-receita', r.semReceita.join(','));
   return a;
 }
 

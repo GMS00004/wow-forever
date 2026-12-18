@@ -208,6 +208,14 @@ Regra do dono (2026-11-28, depois de 10 Nightscape Pants sem ponto no 242): toda
 | Recipe: Great Rage Potion (5643, perícia 175): vendedor Hagrus (Horda, Orgrimmar, 46 46), Ulthir (Aliança, Darnassus) e Vendor-Tron 1000 (neutro, Desolace, 60.2 38.2). Recipe: Elixir of Giant Growth (6663, perícia 90) é de drop; na us-113 havia 111 no leilão a 30s 50c em 28/11 18h26 | [local] | Naowh 1.4.11 (`vendors`, `source`); foto pública us-113 |
 | Kor'geld, Algernon e Sheendra Tallgrass vendem Empty Vial e Leaded Vial sem limite | [local] | Naowh 1.4.11, `VendorSellers.lua` |
 
+## Recipe: Rage Potion na Aliança (conferido em 2026-12-18)
+
+| Fato | Marca | Fonte |
+|---|---|---|
+| Recipe: Rage Potion (5640, Alchemy 60, ensina a Rage Potion, amarela no 90 e cinza no 130) é de vendedor, 1s. No Forever, a Wowhead lista a compra em Loch Modan (4), Westfall (2), Orgrimmar (2) e The Barrens, sem a aba de quem vende. O Naowh Forever marca a origem como vendor para os dois lados, sem o NPC | [página] e [local] | [wowhead.com/forever/item=5640](https://www.wowhead.com/forever/item=5640/recipe-rage-potion); `receitas-alchemy.json` (cliente e Naowh) |
+| Quem vende: Xandar Goodbeard (General Supplies, Aliança, Farstrider Lodge, Loch Modan, 82 63, estoque limitado, um por vez) e Defias Profiteer (Westfall); na Horda, Hagrus e Ranik. A wow-professions dá o Xandar no Forever, sem dizer se foi conferido no jogo; a warcraft.wiki.gg põe a receita na lista de Retail dele, não na de Classic | [página] | [wow-professions.com/forever/npc/xandar-goodbeard](https://www.wow-professions.com/forever/npc/xandar-goodbeard); [warcraft.wiki.gg/wiki/Recipe:_Rage_Potion](https://warcraft.wiki.gg/wiki/Recipe:_Rage_Potion); [warcraft.wiki.gg/wiki/Xandar_Goodbeard](https://warcraft.wiki.gg/wiki/Xandar_Goodbeard) |
+| Na rota de 1 a 150, a receita cobre só o 85-90; trocá-la pela Lesser Discolored Healing Potion (treinador, Alchemy 85, 1s) custou 2s 20c a mais com os preços de 18/12 14h32 | conta | `ferramentas\pregao\legado.mjs`, relatórios `legado-rurik-alc-lw150-2026-12-18-1500.md` e `legado-rurik-alc150-sem-rage-2026-12-18-1510.md` |
+
 ## Encantamentos e consumíveis para twink de nível baixo (conferido em 2026-12-16)
 
 Levantado para o kit de twink do xamã do Guilherme (1 ao 29), com as tabelas do cliente do build 1.60.1.71427 (wago.tools, produto `wowf`) lidas por scripts da sessão. As contas ficaram fora do repositório.

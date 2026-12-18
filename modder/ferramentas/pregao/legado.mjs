@@ -3,6 +3,7 @@
 // Uso: node legado.mjs [--ate 150] [--marcos "150"] [--de "Enchanting=37,Alchemy=12"] [--feito "Leatherworking=150"]
 //                      [--profissoes "alchemy,tailoring"] [--desconto-vendedor 0] [--tempo-craft 10]
 //                      [--relatorio <arquivo.md>] [--sem-faixas] [--sem-credito] [--rotas <arquivo.json>]
+//                      [--especializacao 10660] [--sem-receita 6617]
 import { pathToFileURL } from 'node:url';
 import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,7 +19,7 @@ const APPRENTICE_CAP = 75;        // teto do Apprentice; o Journeyman vai a 150
 const FAIXAS = [50, 75, 100, 125, 150, 175, 200, 250, 275];
 // Custo de um craft na escolha da rota e do fabricar (secao 10.3), em cobre. So pesa na escolha; os totais sao so ouro.
 export const TEMPO_CRAFT = 10;
-const USO = 'uso: node legado.mjs [--confianca 0.9] [--ate 150] [--marcos "150"] [--treino-ate 200] [--de "Enchanting=37"] [--feito "Leatherworking=150"] [--profissoes "alchemy,tailoring"] [--desconto-vendedor 0] [--tempo-craft 10] [--relatorio <arq.md>] [--sem-faixas] [--sem-credito] [--rotas <arq.json>] [--especializacao 10660]';
+const USO = 'uso: node legado.mjs [--confianca 0.9] [--ate 150] [--marcos "150"] [--treino-ate 200] [--de "Enchanting=37"] [--feito "Leatherworking=150"] [--profissoes "alchemy,tailoring"] [--desconto-vendedor 0] [--tempo-craft 10] [--relatorio <arq.md>] [--sem-faixas] [--sem-credito] [--rotas <arq.json>] [--especializacao 10660] [--sem-receita 6617]';
 
 const chave = (id) => String(id);
 const reagentesDe = (r) => r.reagentes.filter((g) => Number(g.id) !== 0 && g.qtd > 0);
@@ -756,7 +757,7 @@ function avisosFixos(precos) {
 // ---------- linha de comando ----------
 
 function lerOpcoes(argv) {
-  const op = { ate: 150, de: {}, profissoes: Object.keys(PROFISSOES), desconto: 0, relatorio: null, faixas: true, tempo: TEMPO_CRAFT, treinoAte: null, marcos: [], feito: { leatherworking: 150 }, credito: true, rotas: null, confianca: 0.9, especializacao: [] };
+  const op = { ate: 150, de: {}, profissoes: Object.keys(PROFISSOES), desconto: 0, relatorio: null, faixas: true, tempo: TEMPO_CRAFT, treinoAte: null, marcos: [], feito: { leatherworking: 150 }, credito: true, rotas: null, confianca: 0.9, especializacao: [], semReceita: [] };
   const pares = (v, nome) => {
     const out = {};
     for (const par of v.split(',')) {
@@ -816,6 +817,12 @@ function lerOpcoes(argv) {
       const v = argv[++i];
       if (!/^\d+(,\d+)*$/.test(v || '')) return { erro: '--especializacao pede magias separadas por virgula, como "10660" (Tribal Leatherworking)' };
       op.especializacao = v.split(',').map(Number);
+    } else if (a === '--sem-receita') {
+      // Receita tirada da conta por escolha do dono (2026-12-18: a Recipe: Rage Potion, 6617, so se compra em Loch Modan
+      // ou Westfall, em estoque limitado). Vai para o rotas.json, e o rota-auto.mjs repete.
+      const v = argv[++i];
+      if (!/^\d+(,\d+)*$/.test(v || '')) return { erro: '--sem-receita pede magias separadas por virgula, como "6617" (Rage Potion)' };
+      op.semReceita = v.split(',').map(Number);
     } else if (a === '--rotas') {
       op.rotas = argv[++i];
       if (!op.rotas) return { erro: '--rotas pede um caminho' };
@@ -951,6 +958,7 @@ async function linhaDeComando(argv) {
   const foraPorRecarga = [];
   const especializacoes = await padroesComEspecializacao();
   const foraPorEspecializacao = [];
+  const foraPorEscolha = [];
   const resultados = [];
   for (const slug of op.profissoes) {
     let receitas;
@@ -977,6 +985,11 @@ async function linhaDeComando(argv) {
       }
     }
     for (const [a, n] of porEsp) foraPorEspecializacao.push(`${n} de ${PROFISSOES[slug].nome} (magia ${a})`);
+    for (const r of receitas.receitas) {
+      if (!op.semReceita.includes(r.magia)) continue;
+      semRecarga.add(r.magia);
+      foraPorEscolha.push(`${r.nome} (${PROFISSOES[slug].nome}, magia ${r.magia})`);
+    }
     const segs = avaliarTrechos(receitas, pr, { de, ate: op.ate, marcos: op.marcos, agora, tempo: op.tempo, treinoAte: op.treinoAte, faixas: op.faixas, credito: op.credito, confianca: op.confianca, semRecarga })
       .map((sg) => ({ ...sg, feito: op.feito[slug] != null && sg.a.ate <= op.feito[slug] }));
     const total = somaTotais(segs.map((s) => s.a.bal.totais));
@@ -1018,7 +1031,7 @@ async function linhaDeComando(argv) {
       Object.assign(itens, ex.itens);
     }
     const fonte = precos.fonteLeilao?.tipo === 'full' ? { tipo: 'full', em: precos.fonteLeilao.em, n: precos.fonteLeilao.n } : { tipo: 'publica', em: precos.publico?.foto ?? null };
-    const json = { esquema: 1, build: resultados[0]?.build ?? null, geradoEm: agora, fonte, tempo: op.tempo, credito: op.credito, treinoAte: op.treinoAte, confianca: op.confianca, especializacao: op.especializacao, ate: op.ate, marcos: op.marcos, itens, profs };
+    const json = { esquema: 1, build: resultados[0]?.build ?? null, geradoEm: agora, fonte, tempo: op.tempo, credito: op.credito, treinoAte: op.treinoAte, confianca: op.confianca, especializacao: op.especializacao, semReceita: op.semReceita, ate: op.ate, marcos: op.marcos, itens, profs };
     await mkdir(path.dirname(path.resolve(op.rotas)), { recursive: true });
     await writeFile(op.rotas, JSON.stringify(json));
     out.push(`rotas: ${op.rotas} profs=${Object.keys(profs).length}`);
@@ -1052,7 +1065,8 @@ async function linhaDeComando(argv) {
   for (const r of resultados) for (const s of r.segs) L.push(...secaoMarkdown(r.nome, s.a, s.faixas, s.feito, r.receitas));
   L.push(...avisosFixos(precos));
   L.push(`10. Receita com recarga fica fora da rota (tabela SpellCooldowns do cliente)${foraPorRecarga.length ? `: ${foraPorRecarga.join('; ')}` : ': nenhuma nas profissoes desta conta'}.`);
-  L.push(`11. Receita cujo padrao pede especializacao fica fora da rota (ItemSparse.RequiredAbility; --especializacao <magia> devolve)${foraPorEspecializacao.length ? `: ${foraPorEspecializacao.join('; ')}` : ': nenhuma'}.`, '');
+  L.push(`11. Receita cujo padrao pede especializacao fica fora da rota (ItemSparse.RequiredAbility; --especializacao <magia> devolve)${foraPorEspecializacao.length ? `: ${foraPorEspecializacao.join('; ')}` : ': nenhuma'}.`);
+  L.push(`12. Receita tirada da conta por escolha (--sem-receita <magia>)${foraPorEscolha.length ? `: ${foraPorEscolha.join('; ')}` : ': nenhuma'}.`, '');
 
   const arq = op.relatorio || path.join(DADOS, 'relatorios', `legado-${op.ate}-${dataHora(agora).replace(/[: ]/g, '').replace(/^(\d{4})-(\d{2})-(\d{2})(\d{4})$/, '$1-$2-$3-$4')}.md`);
   await mkdir(path.dirname(arq), { recursive: true });

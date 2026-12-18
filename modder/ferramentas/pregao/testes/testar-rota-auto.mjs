@@ -36,6 +36,8 @@ igual('B1 rota ate 250', argsDaRota({ ate: 250, marcos: [150, 225], credito: tru
 igual('B2 padrao sem rota', argsDaRota(null), ['--ate', '225', '--marcos', '150']);
 igual('B4 especializacao', argsDaRota({ ate: 300, marcos: [150, 225, 250], credito: true, treinoAte: null, especializacao: [10660] }), ['--ate', '300', '--marcos', '150,225,250', '--especializacao', '10660']);
 igual('B5 sem especializacao', argsDaRota({ ate: 300, marcos: [150, 225, 250], credito: true, treinoAte: null, especializacao: [] }), ['--ate', '300', '--marcos', '150,225,250']);
+igual('B6 sem receita', argsDaRota({ ate: 300, marcos: [150], credito: true, treinoAte: null, especializacao: [10660], semReceita: [6617] }), ['--ate', '300', '--marcos', '150', '--especializacao', '10660', '--sem-receita', '6617']);
+igual('B7 lista vazia de sem receita', argsDaRota({ ate: 300, marcos: [150], credito: true, treinoAte: null, semReceita: [] }), ['--ate', '300', '--marcos', '150']);
 igual('B3 treino e sem credito', argsDaRota({ ate: 225, marcos: [150], credito: false, treinoAte: 200 }), ['--ate', '225', '--marcos', '150', '--treino-ate', '200', '--sem-credito']);
 
 // linhasTrecho e tabelaMateriais (a rota do LW 225-250 de 2026-11-28, 04h44)

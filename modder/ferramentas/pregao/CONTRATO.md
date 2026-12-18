@@ -901,8 +901,8 @@ dentro do addon.
   e o `rotas.json`. `decidir({ full, fonte, estado, agora, forcar })` roda a conta quando há Full com `em`, de até 6
   horas (21600 s, inclusive), mais novo que `rotas.fonte.em`, e o mesmo Full ainda não falhou 3 vezes
   (`MAX_TENTATIVAS`); os motivos são `sem-full`, `full-velho`, `rota-em-dia`, `desistiu`, `full-novo` e `forcado`. A
-  conta é o `estimativas.mjs` com `argsDaRota(rotas.json)` (`--ate`, `--marcos`, `--treino-ate` e `--sem-credito` da
-  rota de agora), com prazo de 8 minutos. Trava `dados\pregao\rota-auto.lock` (aberta com `wx`; a de mais de 15 minutos
+  conta é o `estimativas.mjs` com `argsDaRota(rotas.json)` (`--ate`, `--marcos`, `--treino-ate`, `--sem-credito`,
+  `--confianca`, `--especializacao` e `--sem-receita` da rota de agora), com prazo de 8 minutos. Trava `dados\pregao\rota-auto.lock` (aberta com `wx`; a de mais de 15 minutos
   é de rodada morta e sai). Estado em `rota-auto.json` (`full`, `tentativas`, `visto` a cada rodada, `motivo`,
   `codigo`, `entrou`, `materiais`); a saída do estimativas vai para `rota-auto.log` (cortado aos 512 KB). Com código 0,
   grava a tabela dos materiais em `relatorios\rota-materiais-<AAAAMMDD-HHMM>.md` e em `rota-materiais-ultima.md`, e uma
@@ -921,7 +921,7 @@ dentro do addon.
   ao mais barato, com o total do trecho sem o fabricado. Exporta `linhasTrecho` e `tabelaMateriais`.
 - Medido em 2026-11-28 [local]: a rodada leva uns 40 s com a foto pública baixada, e a tarefa rodou sozinha às 05h34,
   com resultado 0.
-- Testes: `testes\testar-rota-auto.mjs` (25 casos: a decisão, os argumentos, as linhas e a tabela) no
+- Testes: `testes\testar-rota-auto.mjs` (29 casos em 2026-12-18: a decisão, os argumentos, as linhas e a tabela) no
   `testar-tudo.ps1`; o cenário `rota-28` da bancada para os textos do painel.
 
 ### 10.12 Receita com recarga fica fora da rota (2026-11-28)
@@ -944,6 +944,20 @@ quantas vezes quiser, então essas rotas não fecham.
   Intellect e a Elixir of Greater Defense, cujo padrão no cliente se chama "Recipe: Elixir of Superior Defense". A
   Tailoring do 225 ao 250 passou a usar a Runecloth Belt e a Brightcloth Cloak. As rotas do CompraForever foram refeitas
   (`rota-auto.mjs --forcar`).
+
+### 10.13 Receita tirada da conta por escolha do dono (2026-12-18)
+
+Achado na rota de Alchemy do 1 ao 150 do Rurik, com a foto pública das 14h32: a conta pôs a Rage Potion no 85-90, e a
+Recipe: Rage Potion (6617) só se compra, na Aliança, no Farstrider Lodge (Loch Modan) ou em Westfall, em estoque
+limitado (fontes em `comum\referencia\profissoes-forever.md`). Por 5 pontos e 2s 20c, o dono escolheu tirá-la de vez.
+
+- `legado.mjs --sem-receita <magias>` (separadas por vírgula): cada magia entra no mesmo conjunto `semRecarga` da
+  seção 10.12, em todas as profissões pedidas, e o relatório ganha o aviso 12 com as receitas tiradas. O `rotas.json`
+  grava `semReceita`, e o `argsDaRota` do `rota-auto.mjs` repete `--sem-receita` no recálculo (casos B6 e B7 do
+  `testar-rota-auto.mjs`). O `gerar-dados.mjs` ignora o campo, com o aviso de campo fora do 12.1.
+- Em 2026-12-18, `semReceita: [6617]` foi gravado no `rotas.json` de agora sem refazer a conta (o `Dados.lua` ficou com
+  a rota das 00h56, que já não usava a Rage Potion); entra na conta no próximo Full. Com a foto das 14h32, a Alchemy do
+  1 ao 150 passou de 1g 47s 71c para 1g 49s 91c, com a Lesser Discolored Healing Potion no 85-90.
 
 ## 11. Casa de leilão e facção do jogador (2026-11-26)
 
