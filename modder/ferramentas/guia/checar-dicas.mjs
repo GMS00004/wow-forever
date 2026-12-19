@@ -25,10 +25,11 @@ const CAMPOS = {
 // Campos opcionais (v2, ARQUITETURA.md secao 7): aceitos em toda entrada das listas de LISTAS;
 // "magia" e "id" (id de magia do cliente, para o icone; ARQUITETURA.md 11.6) so em magias;
 // petTreino nao tem opcionais.
-const OPCIONAIS = ['tags', 'raca', 'zona', 'requer', 'prio'];
+const OPCIONAIS = ['tags', 'raca', 'zona', 'requer', 'prio', 'talento'];
 const TAGS = ['pvp', 'grupo', 'fimdejogo', 'escolhapet'];
 // campos opcionais de marcos (ARQUITETURA.md 12.4) e de lembretes
-const OPCIONAIS_MARCOS = ['ate', 'id', 'magia', 'missao', 'npc', 'mapa', 'x', 'y', 'tags', 'raca'];
+// talento (2026-12-19): o nivel conta pelo plano de talentos, sem o perk Talented (ARQUITETURA.md 7.1)
+const OPCIONAIS_MARCOS = ['ate', 'id', 'magia', 'missao', 'npc', 'mapa', 'x', 'y', 'tags', 'raca', 'talento'];
 const OPCIONAIS_LEMBRETES = ['id'];
 const FONTES = [
   'Method',
@@ -244,6 +245,9 @@ function checarEntrada(onde, node, lista) {
   // prio: 1 essencial, 2 util, 3 opcional
   const pr = campos.prio;
   if (pr && inteiroEntre(pr, 1, 3) === null) erro(onde, 'prio deve ser inteiro de 1 a 3');
+  // talento: so true (marca a entrada cujo nivel conta pelo plano de talentos)
+  const tl = campos.talento;
+  if (tl && !(tl.type === 'BooleanLiteral' && tl.value === true)) erro(onde, 'talento deve ser true (ou ficar de fora)');
   // texto livre nao vazio
   for (const nome of ['raca', 'zona', 'requer', 'magia', 'npc']) {
     const v = campos[nome];

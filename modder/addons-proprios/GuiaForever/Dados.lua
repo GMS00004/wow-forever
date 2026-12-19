@@ -60,6 +60,8 @@ GuiaForeverDados = {
   -- Rurik: Nizar GG, video de 2026-12-14 (comum\fontes\builds\nizargg-shaman.md), escolhido pelo dono em
   -- 2026-12-18 ("esse video e a fonte da verdade"); substitui o DoubleZug. Ordem da fala, contada do 10 sem
   -- o perk Talented; nomes e ranks conferidos no SpellName do cliente (71542) e na arvore da Method.
+  -- O Rurik tem o Talented 5/5 (dono, 2026-12-19): as chaves ficam contadas do 10 e o addon mostra cada
+  -- ponto no nivel real, pelo adiantamento que le do jogo (ns.talentoAdiantado, ARQUITETURA.md secao 15).
   -- O respec do 44 (Elemental Weapons 3 -> 1, Anticipation 1 -> 3) fica em GuiaForeverDicas.SHAMAN.marcos.
   SHAMAN = {
     personagem = "Rurik Thunderfist",

@@ -22,7 +22,7 @@ GuiaForeverDicas = {
     magias = { { nivel = 10, texto = "Lightning Bolt", fonte = 'LudiDeo (beta)' } },
     armas = { { de = 1, ate = 60, texto = "Totem de arma", fonte = "Method" } },
     pets = {},
-    rotacao = { { de = 1, ate = 60, texto = "Choque e raio", fonte = "Gladius (beta)" } },
+    rotacao = { { de = 1, ate = 60, texto = "Choque e raio", fonte = "Gladius (beta)", talento = true } },
     atributos = { { texto = "Inteligencia", fonte = "Method" } },
     notas = { { texto = "Sem nota extra", fonte = "leak" } },
   },

@@ -484,7 +484,12 @@ mkapi("C_PetInfo", {
 mkapi("C_ClassTalents", { GetActiveConfigID = function() return 1 end })
 mkapi("C_Traits", {
   GetConfigInfo = function() return { treeIDs = { 1 } } end,
-  GetTreeCurrencyInfo = function() return { { quantity = __CFG.livres } } end,
+  -- spent: os pontos ja gastos = (nivel - 9) + adiantamento do perk Talented (__CFG.talented, so na verificacao f) - livres
+  GetTreeCurrencyInfo = function()
+    local g = NIVEL - 9 + (__CFG.talented or 0) - __CFG.livres
+    if g < 0 then g = 0 end
+    return { { quantity = __CFG.livres, spent = g } }
+  end,
 })
 mkapi("C_SkillInfo", {
   GetNumSkillLines = function() return 2 end,
@@ -895,6 +900,33 @@ function __paladino()
   local nCl = 0
   for _, m in ipairs(__macros) do if m.nome == "cleanse_Mouse" then nCl = nCl + 1 end end
   v("d3", nCl == 1, "editada no lugar: uma so cleanse_Mouse no registro (" .. nCl .. " de " .. #__macros .. " macros)")
+
+  -- f. perk Talented 5/5 (2026-12-19): no nivel 22, 1 ponto livre e 17 gastos = o ponto da chave 27 do plano.
+  -- Um marco com talento = true no 30 vira 25; o marco do 22, sem a marca, fica no 22.
+  local marcosPal = GuiaForeverDicas.PALADIN.marcos
+  table.insert(marcosPal, { nivel = 30, ate = 30, texto = "Teste do Talented.", fonte = "you", talento = true })
+  __CFG.talented = 5
+  mudar(22, {}, false)
+  v("f1", ns.talentoAdiantado() == 5, "Talented 5: adiantamento 5 (" .. tostring(ns.talentoAdiantado()) .. ")")
+  local pt = ns.arvore.proximo()
+  v("f2", pt and pt.nivel == 27 and pt.real == 22,
+    "proximo(): chave 27 e nivel real 22 (" .. tostring(pt and pt.nivel) .. ", " .. tostring(pt and pt.real) .. ")")
+  local bt = {}
+  local okT, errT = xpcall(function() ns.abasConstrutores.talentos(bt, { nivel = 22, classe = "PALADIN", tudo = false, atualizar = function() end, abrir = function() end }) end, traco)
+  local agoraT
+  for _, x in ipairs(bt) do if x.t == "item" and x.estado == "agora" then agoraT = x; break end end
+  v("f3", okT and agoraT and agoraT.nivel == 22,
+    "aba Talents: o ponto de agora no nivel 22 (" .. tostring(agoraT and agoraT.nivel) .. (okT and "" or (": " .. tostring(errT))) .. ")")
+  local mv
+  for _, m in ipairs(ns.dicas().marcos or {}) do if m.texto == "Teste do Talented." then mv = m end end
+  v("f4", mv and mv.nivel == 25 and mv.ate == 25, "vista das dicas: marco com talento no 30 vira 25 (" .. tostring(mv and mv.nivel) .. ")")
+  v("f5", #chaves("marco:22:") >= 1, "marco sem a marca continua no 22 (" .. #chaves("marco:22:") .. ")")
+  mudar(25, {}, false)
+  v("f6", #chaves("marco:25:") >= 1, "nivel 25 com Talented 5: o marco do 30 aparece (" .. #chaves("marco:25:") .. ")")
+  __CFG.talented = nil
+  mudar(25, {}, false)
+  v("f7", ns.talentoAdiantado() == 0 and #chaves("marco:25:") == 0, "sem o Talented: adiantamento 0 e o marco nao aparece no 25")
+  table.remove(marcosPal)
 
   mudar(cfg0.nivel, cfg0.sem, cfg0.furia)
   return json({ linhas = linhas })

@@ -28,6 +28,7 @@ const TABELA = [
   { checador: 'dicas', arquivo: 'ruim-pettreino-sem-habilidade.lua', erroEsperado: /falta o campo "habilidade"/ },
   { checador: 'dicas', arquivo: 'bom-paladin.lua', erroEsperado: null },
   { checador: 'dicas', arquivo: 'ruim-marco-sem-texto.lua', erroEsperado: /falta o campo "texto"/ },
+  { checador: 'dicas', arquivo: 'ruim-talento-texto.lua', erroEsperado: /talento deve ser true/ },
   // Ajuda.lua (checar-ajuda.mjs), na subpasta casos/ajuda/
   { checador: 'ajuda', arquivo: 'ajuda/bom.lua', erroEsperado: null },
   { checador: 'ajuda', arquivo: 'ajuda/ruim-id-repetido.lua', erroEsperado: /id "pet-feed" repetido/ },

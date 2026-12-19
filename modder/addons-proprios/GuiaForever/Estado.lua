@@ -224,24 +224,58 @@ end
 
 -- Talentos ---------------------------------------------------------------------------------
 
-function ns.pontosTalento()
+-- Pontos da arvore de classe: livres (quantity) e gastos (spent), com as mudancas ainda nao
+-- aplicadas (excludeStagedChanges = false, como a janela do jogo). nil no que o jogo nao disser.
+function ns.pontosTalentoDetalhe()
   if not (C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_Traits
           and C_Traits.GetConfigInfo and C_Traits.GetTreeCurrencyInfo) then
-    return nil
+    return nil, nil
   end
-  local ok, r = pcall(function()
+  local ok, livres, gastos = pcall(function()
     local cfg = C_ClassTalents.GetActiveConfigID()
-    if not cfg then return nil end
+    if not cfg then return nil, nil end
     local info = C_Traits.GetConfigInfo(cfg)
     local arvore = info and info.treeIDs and info.treeIDs[1]
-    if not arvore then return nil end
+    if not arvore then return nil, nil end
     local moedas = C_Traits.GetTreeCurrencyInfo(cfg, arvore, false)
-    local q = moedas and moedas[1] and moedas[1].quantity
-    if type(q) == "number" then return q end
-    return nil
+    local m = moedas and moedas[1]
+    if type(m) ~= "table" then return nil, nil end
+    local q = type(m.quantity) == "number" and m.quantity or nil
+    local s = type(m.spent) == "number" and m.spent or nil
+    return q, s
   end)
-  if ok then return r end
-  return nil
+  if ok then return livres, gastos end
+  return nil, nil
+end
+
+function ns.pontosTalento()
+  local livres = ns.pontosTalentoDetalhe()
+  return livres
+end
+
+-- Quantos niveis o perk Talented (arvore Legacy) adianta os pontos de talento: cada rank traz o
+-- primeiro ponto um nivel antes (5 ranks: do 10 para o 5) e o teto continua 51. O jogo nao diz o
+-- rank, mas o total da arvore (livres + gastos) contra o nivel diz: adiantamento = total - (nivel - 9).
+-- No teto (51) o total para de crescer e a conta cai; vale o ultimo valor visto antes, guardado por
+-- personagem. Sem os pontos gastos (jogo antigo, banco de prova), 0.
+local PONTOS_MAX = 51
+function ns.talentoAdiantado()
+  local livres, gastos = ns.pontosTalentoDetalhe()
+  local nivel = ns.estado and ns.estado.nivel -- o local `estado` so nasce mais abaixo neste arquivo
+  if type(livres) ~= "number" or type(gastos) ~= "number" or type(nivel) ~= "number" then return 0 end
+  local total = livres + gastos
+  if total <= 0 then return 0 end
+  local a = total - (nivel - 9)
+  if a < 0 then a = 0 end
+  local ok, db = pcall(ns.dbPersonagem)
+  if not ok or type(db) ~= "table" then db = nil end
+  if total >= PONTOS_MAX then
+    local visto = db and tonumber(db.talentoAdiantado)
+    if visto and visto > a then a = visto end
+  elseif db then
+    db.talentoAdiantado = a
+  end
+  return a
 end
 
 -- Missoes -----------------------------------------------------------------------------------

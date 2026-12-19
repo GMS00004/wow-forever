@@ -26,8 +26,67 @@ end
 ns.classe = classeJogador
 
 ns.dados = function() return dados end
+
+-- Dicas com `talento = true` contam o nivel pelo plano de talentos (do 10, sem o perk Talented):
+-- Stormstrike, o respec do 44. A vista desloca nivel, de e ate pelo adiantamento que a base le do
+-- jogo (ns.talentoAdiantado), nunca para baixo do 10 nem mexendo no ate 60, e reordena a lista pelo
+-- nivel. Sem entrada marcada ou sem o perk, devolve a tabela original.
+local LISTAS_POR_NIVEL = { "magias", "armas", "pets", "rotacao", "marcos" }
+local vista = { de = nil, a = nil, t = nil }
+
+local function deslocar(v, a, ehAte)
+  if type(v) ~= "number" or v < MIN_NIVEL then return v end
+  if ehAte and v >= MAX_NIVEL then return v end
+  local r = v - a
+  if r < MIN_NIVEL then r = MIN_NIVEL end
+  return r
+end
+
+local function vistaDicas(d, a)
+  local t = {}
+  for k, x in pairs(d) do t[k] = x end
+  for _, nome in ipairs(LISTAS_POR_NIVEL) do
+    local lista = d[nome]
+    local tem = false
+    if type(lista) == "table" then
+      for _, e in ipairs(lista) do
+        if type(e) == "table" and e.talento then tem = true; break end
+      end
+    end
+    if tem then
+      local nova = {}
+      for i, e in ipairs(lista) do
+        local c = e
+        if type(e) == "table" and e.talento then
+          c = {}
+          for k, x in pairs(e) do c[k] = x end
+          c.nivel, c.de, c.ate = deslocar(e.nivel, a), deslocar(e.de, a), deslocar(e.ate, a, true)
+        end
+        nova[i] = { e = c, i = i }
+      end
+      -- ordem estavel pelo nivel (magias e marcos) ou pelo de (faixas): a lista vem em ordem crescente
+      table.sort(nova, function(x, y)
+        local nx = (type(x.e) == "table" and (x.e.nivel or x.e.de)) or 0
+        local ny = (type(y.e) == "table" and (y.e.nivel or y.e.de)) or 0
+        if nx ~= ny then return nx < ny end
+        return x.i < y.i
+      end)
+      for i, w in ipairs(nova) do nova[i] = w.e end
+      t[nome] = nova
+    end
+  end
+  return t
+end
+
 ns.dicas = function()
-  return GuiaForeverDicas and GuiaForeverDicas[classeJogador()]
+  local d = GuiaForeverDicas and GuiaForeverDicas[classeJogador()]
+  if type(d) ~= "table" then return d end
+  local a = ns.talentoAdiantado and ns.talentoAdiantado() or 0
+  if type(a) ~= "number" or a <= 0 then return d end
+  if vista.de ~= d or vista.a ~= a then
+    vista.de, vista.a, vista.t = d, a, vistaDicas(d, a)
+  end
+  return vista.t
 end
 
 local function pontosLivres()
@@ -43,11 +102,14 @@ local function pontosLivres()
 end
 ns.pontosLivres = pontosLivres
 
+-- A entrada do plano para um nivel real: a chave e o nivel mais o adiantamento do perk Talented.
 local function entrada(nivel)
   if not dados then return nil end
-  if nivel < MIN_NIVEL then return "No talent yet (the first one comes at level " .. MIN_NIVEL .. ")" end
-  if nivel > MAX_NIVEL then return nil end
-  return dados.ordem[nivel]
+  local a = ns.talentoAdiantado and ns.talentoAdiantado() or 0
+  local chave = nivel + a
+  if chave < MIN_NIVEL then return "No talent yet (the first one comes at level " .. (MIN_NIVEL - a) .. ")" end
+  if chave > MAX_NIVEL then return nil end
+  return dados.ordem[chave]
 end
 ns.entrada = entrada
 
@@ -217,8 +279,10 @@ end
 local function listarTudo()
   if not dados then msg("no data for this class."); return end
   msg((dados.personagem or "") .. " - full order")
+  local a = ns.talentoAdiantado and ns.talentoAdiantado() or 0
+  if a > 0 then msg("levels count your Talented perk: every point " .. a .. " levels earlier") end
   for l = MIN_NIVEL, MAX_NIVEL do
-    print(COR .. l .. FIM .. ": " .. (dados.ordem[l] or "?"))
+    print(COR .. (l - a) .. FIM .. ": " .. (dados.ordem[l] or "?"))
   end
 end
 

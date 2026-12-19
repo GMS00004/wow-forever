@@ -114,6 +114,8 @@ GuiaForeverDicas = {
   -- tempos), escolhido pelo dono em 2026-12-18 como "fonte da verdade"; substitui o DoubleZug e a Method.
   -- Niveis das magias: Naowh (TrainingData.lua) onde o video nao diz. Armas: os niveis do video sao
   -- aproximados ("early 20s", "30s"); a Greathammer do 15 e a maca com Fiery sao do kit do dono (2026-12-16/18).
+  -- talento = true: o nivel conta do 10 sem o perk Talented, como a ordem do Dados.lua; o addon desloca
+  -- pelo adiantamento que le do jogo (o Rurik tem o Talented 5/5, dono em 2026-12-19: 5 niveis antes).
   SHAMAN = {
     personagem = "Rurik Thunderfist",
     magias = {   -- em ordem crescente de nivel
@@ -128,23 +130,23 @@ GuiaForeverDicas = {
       { nivel = 10, id = 3599, texto = "Searing Totem on every single-target pull.", fonte = "Nizar GG", magia = "Searing Totem" },
       { nivel = 10, id = 8075, texto = "Strength of Earth Totem: only for long fights until 32; from 32 it is part of your totem set.", fonte = "Nizar GG", magia = "Strength of Earth Totem" },
       { nivel = 12, id = 408341, texto = "Fire Nova with the Searing Totem when you have mana, mainly on two or more mobs.", fonte = "Nizar GG", magia = "Fire Nova" },
-      { nivel = 20, id = 2645, texto = "Ghost Wolf (40% speed); instant with Improved Ghost Wolf at 27.", fonte = "Nizar GG", magia = "Ghost Wolf" },
+      { nivel = 20, id = 2645, texto = "Ghost Wolf (40% speed); instant with the Improved Ghost Wolf talent, two points after Stormstrike.", fonte = "Nizar GG", magia = "Ghost Wolf" },
       { nivel = 20, id = 36936, texto = "Totemic Recall to move your totems, every 30 s.", fonte = "Nizar GG", magia = "Totemic Recall" },
-      { nivel = 25, id = 17364, texto = "Stormstrike (talent): the big power spike; your next Earth Shock or Lightning Bolt does 20% more.", fonte = "Nizar GG", magia = "Stormstrike" },
+      { nivel = 25, id = 17364, texto = "Stormstrike (talent): the big power spike; your next Earth Shock or Lightning Bolt does 20% more.", fonte = "Nizar GG", magia = "Stormstrike", talento = true },
       { nivel = 26, id = 8190, texto = "Magma Totem for packs and dungeons; Searing Totem for one mob.", fonte = "Nizar GG", magia = "Magma Totem" },
       { nivel = 26, id = 5675, texto = "Mana Spring Totem: your water totem from now on.", fonte = "Nizar GG", magia = "Mana Spring Totem" },
       { nivel = 28, id = 8227, texto = "Optional, 28 to 32: Flametongue Totem with Rockbiter on the weapon.", fonte = "Nizar GG", magia = "Flametongue Totem" },
       { nivel = 30, id = 8232, texto = "Windfury Weapon: your imbue from 30 to 60; drop Rockbiter and Flametongue.", fonte = "Nizar GG", magia = "Windfury Weapon" },
       { nivel = 32, id = 8512, texto = "Windfury Totem together with the Windfury Weapon, always.", fonte = "Nizar GG", magia = "Windfury Totem" },
-      { nivel = 35, id = 408498, texto = "Maelstrom Weapon (talent): at 5 stacks, an instant free Lightning Bolt; 4 or fewer is not worth it.", fonte = "Nizar GG", magia = "Maelstrom Weapon" },
-      { nivel = 40, id = 425336, texto = "Rage of the Farseer (talent): 30% attack speed for 25 s.", fonte = "Nizar GG", magia = "Rage of the Farseer" },
+      { nivel = 35, id = 408498, texto = "Maelstrom Weapon (talent): at 5 stacks, an instant free Lightning Bolt; 4 or fewer is not worth it.", fonte = "Nizar GG", magia = "Maelstrom Weapon", talento = true },
+      { nivel = 40, id = 425336, texto = "Rage of the Farseer (talent): 30% attack speed for 25 s.", fonte = "Nizar GG", magia = "Rage of the Farseer", talento = true },
     },
     armas = {
       { de = 1, ate = 14, texto = "With gold from your main: a one-hand mace with the highest top damage, with Fiery Weapon, and a shield with Strength and Intellect.", fonte = "Nizar GG" },
       { de = 15, ate = 21, texto = "Ironforge Greathammer, from the Old Ironforge Incursion (Hall of Thanes), with Fiery Weapon.", fonte = "you" },
       { de = 20, ate = 60, texto = "Skip Rage of the Storm from the class quest: hours of grinding for a weapon a quest reward beats in about 5 levels.", fonte = "Nizar GG" },
       { de = 22, ate = 25, texto = "Early 20s: Headbasher, a quest reward (name from the video captions).", fonte = "Nizar GG" },
-      { de = 25, ate = 60, texto = "Always a two-hander after Stormstrike: it hits for 100% weapon damage, so the top damage number matters.", fonte = "Nizar GG" },
+      { de = 25, ate = 60, texto = "Always a two-hander after Stormstrike: it hits for 100% weapon damage, so the top damage number matters.", fonte = "Nizar GG", talento = true },
       { de = 26, ate = 31, texto = "A few levels later: Heavehammer, from the excavation dungeon.", fonte = "Nizar GG" },
       { de = 32, ate = 36, texto = "30s: Defender of Dalaran, a quest reward (name from the video captions).", fonte = "Nizar GG" },
       { de = 37, ate = 41, texto = "Late 30s: Bonebiter, a quest reward.", fonte = "Nizar GG" },
@@ -156,15 +158,15 @@ GuiaForeverDicas = {
       { de = 1, ate = 9, texto = "Rockbiter on the weapon, pull with Lightning Bolt, shock it when it reaches you, melee until it dies.", fonte = "Nizar GG", prio = 1 },
       { de = 8, ate = 60, texto = "Keep Lightning Shield up.", fonte = "Nizar GG", requer = "Lightning Shield", prio = 1 },
       { de = 8, ate = 60, texto = "Tight spot: Earthbind Totem and Stoneclaw Totem get mobs off you.", fonte = "Nizar GG", requer = "Stoneclaw Totem" },
-      { de = 10, ate = 24, texto = "Searing Totem, Flame Shock, melee, and Earth Shock every time it is ready.", fonte = "Nizar GG", requer = "Flame Shock", prio = 1 },
+      { de = 10, ate = 24, texto = "Searing Totem, Flame Shock, melee, and Earth Shock every time it is ready.", fonte = "Nizar GG", requer = "Flame Shock", prio = 1, talento = true },
       { de = 10, ate = 29, texto = "Imbue: whichever you trained last, Flametongue or Rockbiter (at 16, Rockbiter rank 3).", fonte = "Nizar GG", requer = "Flametongue Weapon" },
       { de = 12, ate = 60, texto = "Pull mobs into your totems instead of moving them; Fire Nova on the Searing Totem for AoE.", fonte = "Nizar GG", requer = "Fire Nova" },
-      { de = 25, ate = 60, texto = "Flame Shock to pull, Stormstrike, then Earth Shock; after that, both on cooldown.", fonte = "Nizar GG", requer = "Stormstrike", prio = 1 },
-      { de = 25, ate = 60, texto = "Stormstrike before Earth Shock, unless you must interrupt a cast right now.", fonte = "Nizar GG", requer = "Stormstrike" },
-      { de = 25, ate = 60, texto = "Most mobs die to a Stormstrike and an Earth Shock when Windfury procs; the full rotation is for elites and bosses.", fonte = "Nizar GG", requer = "Stormstrike" },
+      { de = 25, ate = 60, texto = "Flame Shock to pull, Stormstrike, then Earth Shock; after that, both on cooldown.", fonte = "Nizar GG", requer = "Stormstrike", prio = 1, talento = true },
+      { de = 25, ate = 60, texto = "Stormstrike before Earth Shock, unless you must interrupt a cast right now.", fonte = "Nizar GG", requer = "Stormstrike", talento = true },
+      { de = 25, ate = 60, texto = "Most mobs die to a Stormstrike and an Earth Shock when Windfury procs; the full rotation is for elites and bosses.", fonte = "Nizar GG", requer = "Stormstrike", talento = true },
       { de = 30, ate = 60, texto = "Windfury Weapon at all times; from 32, Windfury Totem too.", fonte = "Nizar GG", requer = "Windfury Weapon", prio = 1 },
       { de = 32, ate = 60, texto = "Totems right before the pull: Windfury, Strength of Earth, Mana Spring, and Searing (one mob) or Magma (packs).", fonte = "Nizar GG", requer = "Windfury Totem" },
-      { de = 35, ate = 60, texto = "At 5 Maelstrom stacks: Lightning Bolt, best right after a Stormstrike or to finish a low mob.", fonte = "Nizar GG", requer = "Maelstrom Weapon", prio = 1 },
+      { de = 35, ate = 60, texto = "At 5 Maelstrom stacks: Lightning Bolt, best right after a Stormstrike or to finish a low mob.", fonte = "Nizar GG", requer = "Maelstrom Weapon", prio = 1, talento = true },
     },
     atributos = {
       { texto = "Strength > Intellect > Spirit > the rest. Agility and Stamina matter little while leveling.", fonte = "Nizar GG" },
@@ -175,13 +177,13 @@ GuiaForeverDicas = {
       { texto = "Ghost Wolf when the guide arrow says under about 235 yards; mount above that. Ghost Wolf also works indoors.", fonte = "Nizar GG" },
       { texto = "Mana: Mana Well campfire (Alchemy) and the Spirit one (Tailoring); no Restoration points needed.", fonte = "Nizar GG" },
       { texto = "Still short on mana: move the last 8 Elemental points to Mindfulness.", fonte = "Nizar GG" },
-      { texto = "At 52-53, Reverberation 2 instead of Call of Flame works too; the video took Call of Flame.", fonte = "Nizar GG" },
-      { texto = "With the Talented perk at max, every talent point comes 5 levels earlier.", fonte = "Nizar GG" },
+      { texto = "For the first two Call of Flame points, Reverberation 2 works too; the video took Call of Flame.", fonte = "Nizar GG" },
+      { texto = "Talent levels in this guide already count your Talented perk (at max, every point comes 5 levels earlier).", fonte = "Nizar GG" },
     },
     lembretes = { { nivel = 8, magia = "Lightning Shield", id = 324, texto = "Lightning Shield is off: put it back up.", fonte = "Nizar GG" } },
     marcos = {
       { nivel = 1, ate = 9, magia = "Rockbiter Weapon", id = 8017, texto = "Train Rockbiter Weapon now (10 copper): unlike your other level 1 spells, it must be learned.", fonte = "Nizar GG" },
-      { nivel = 44, ate = 44, texto = "Respec before Elemental: Elemental Weapons down to 1/3, Anticipation up to 3/3. The first respec is cheap.", fonte = "Nizar GG" },
+      { nivel = 44, ate = 44, texto = "Respec before Elemental: Elemental Weapons down to 1/3, Anticipation up to 3/3. The first respec is cheap.", fonte = "Nizar GG", talento = true },
     },
   },
   -- Ignatius Stonejaw (Protection, tanque da dupla). Fontes: jogadores\guilherme\personagens\ignatius-stonejaw.md

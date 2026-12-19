@@ -286,8 +286,10 @@ AB.agora = function(b, ctx)
     local ok, r = pcall(ns.arvore.plano)
     if ok and type(r) == "table" then plano = r end
   end
+  -- l e o nivel real; o plano conta do 10 sem o perk Talented (chave = l + adiantamento)
+  local adi = (ns.arvore and ns.arvore.adiantado) and ns.arvore.adiantado() or 0
   for l = n + 1, ate do
-    local e = plano and plano[l]
+    local e = plano and plano[l + adi]
     if e then
       local it = { nivel = l }
       local rs, rsub, rdica
@@ -485,15 +487,17 @@ AB.talentos = function(b, ctx)
   local livres = ns.pontosLivres and ns.pontosLivres() or nil
   local MIN, MAX = ns.MIN_NIVEL or 10, ns.MAX_NIVEL or 60
 
-  -- primeiro ponto ainda por gastar: o do plano (ns.arvore.proximo) ou, sem ele, o nivel atual
-  local ini = n + 1
+  -- primeiro ponto ainda por gastar: o do plano (ns.arvore.proximo) ou, sem ele, o nivel atual.
+  -- ini e chave do plano (conta do 10 sem o perk Talented); o nivel mostrado e o real (chave - adi).
+  local adi = (ns.arvore and ns.arvore.adiantado) and ns.arvore.adiantado() or 0
+  local ini = n + 1 + adi
   local prox
   if ns.arvore and ns.arvore.proximo then
     local ok, r = pcall(ns.arvore.proximo)
     if ok and type(r) == "table" and type(r.nivel) == "number" then prox = r end
   end
-  local podeGastar = n >= MIN and (livres == nil or livres > 0)
-  if prox then ini = prox.nivel elseif podeGastar then ini = n end
+  local podeGastar = (n + adi) >= MIN and (livres == nil or livres > 0)
+  if prox then ini = prox.nivel elseif podeGastar then ini = n + adi end
   if ini < MIN then ini = MIN end
   local nAgora = prox and livres or (podeGastar and (livres or 1)) or 0
 
@@ -517,7 +521,7 @@ AB.talentos = function(b, ctx)
     if k >= 5 then break end
     local v = dados.ordem and dados.ordem[l]
     if v then
-      local it = { t = "item", nivel = l, estado = (k < nAgora) and "agora" or "depois" }
+      local it = { t = "item", nivel = math.max(l - adi, 1), estado = (k < nAgora) and "agora" or "depois" }
       local e = planoOp and planoOp[l]
       local rs, rsub, rdica
       if v == "TBD" and e and e.opcoes and ns.arvore.resumoOpcoes then
@@ -566,7 +570,7 @@ AB.talentos = function(b, ctx)
         colunas[#colunas + 1] = { s = tostring(c.id) .. " " .. tostring(c.s) }
       end
       for _, l in ipairs(niveis) do
-        local celulas = { tostring(l) }
+        local celulas = { tostring(math.max(l - adi, 1)) }
         for _, c in ipairs(dec.colunas or {}) do
           celulas[#celulas + 1] = (dec.niveis[l] and dec.niveis[l][c.id]) or ""
         end

@@ -479,10 +479,10 @@ A.provedor{
       dica[#dica + 1] = "Compare " .. junto .. " in the Talents tab (J)."
     elseif p.tbd then
       texto = "Talent point: your pick, sources differ"
-      dica = { "Your plan has no fixed pick for level " .. p.nivel .. " yet.", "Open the Talents tab (J) for the sources." }
+      dica = { "Your plan has no fixed pick for level " .. tostring(p.real or p.nivel) .. " yet.", "Open the Talents tab (J) for the sources." }
     else
       texto = "Talent point: " .. tostring(p.texto)
-      dica = { "Level " .. p.nivel .. " pick in your talent plan.", "Open the Talents tab (J) for the whole plan." }
+      dica = { "Level " .. tostring(p.real or p.nivel) .. " pick in your talent plan.", "Open the Talents tab (J) for the whole plan." }
     end
     return { {
       chave = "talento:ponto", prio = 50, cor = "amarelo",
@@ -589,7 +589,8 @@ local function treinoDicas(nivel)
   local faltam, vistas = {}, {}
   local pulados = dbPulados()
   for _, e in ipairs(magias) do
-    if type(e) == "table" and e.magia and (tonumber(e.nivel) or 99) <= nivel and not pulados[e.magia]
+    -- talento = true: vem de ponto de talento, nao do treinador
+    if type(e) == "table" and e.magia and not e.talento and (tonumber(e.nivel) or 99) <= nivel and not pulados[e.magia]
        and not vistas[e.magia] and (not ns.relevante or ns.relevante(e)) and not ns.conhece(e.magia) then
       vistas[e.magia] = true
       faltam[#faltam + 1] = e

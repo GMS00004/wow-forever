@@ -134,7 +134,7 @@ Provedores da tarefa A6:
 
 ## 5. `Arvore.lua` (tarefas A6 e B1)
 
-`ns.arvore.plano()` lê `GuiaForeverDados[classe].ordem` e devolve `[nivel] = { nome, rank, max, texto }`, ou `{ tbd = true }` para "TBD". `ns.arvore.proximo()` calcula `gastos = (nivel - 9) - ns.pontosTalento()` e devolve `{ nivel = 10 + gastos, ... }`; devolve nil sem ponto livre, sem plano ou com `ns.pontosTalento()` nil. A fase B põe as marcas na árvore (selo "NOW", níveis, check, "ALL" e "?"). Elas só entram quando o próprio jogo carrega o `Blizzard_PlayerSpells` (evento `ADDON_LOADED`), e o mapa nome → nó sai do `C_Traits`.
+`ns.arvore.plano()` lê `GuiaForeverDados[classe].ordem` e devolve `[nivel] = { nome, rank, max, texto }`, ou `{ tbd = true }` para "TBD". `ns.arvore.proximo()` calcula `gastos = (nivel - 9) - ns.pontosTalento()` e devolve `{ nivel = 10 + gastos, ... }`; devolve nil sem ponto livre, sem plano ou com `ns.pontosTalento()` nil. Desde a 1.7 os gastos vêm do jogo e o nível mostrado desconta o perk Talented (seção 15). A fase B põe as marcas na árvore (selo "NOW", níveis, check, "ALL" e "?"). Elas só entram quando o próprio jogo carrega o `Blizzard_PlayerSpells` (evento `ADDON_LOADED`), e o mapa nome → nó sai do `C_Traits`.
 
 ## 6. `Pet.lua` e `Tooltips.lua` (tarefas A7 e B2)
 
@@ -200,6 +200,7 @@ Campos opcionais em toda entrada de `GuiaForeverDicas[classe].magias/armas/pets/
 | `requer` | nome de magia que precisa ser conhecida |
 | `magia` | a magia de que a dica fala, para o tooltip (só em `magias`) |
 | `prio` | 1 (essencial), 2 (útil) ou 3 (opcional) |
+| `talento` | `true` quando o nível da entrada conta pelo plano de talentos, do 10 sem o perk Talented (Stormstrike, o respec do 44); vale também em `marcos` (1.7, seção 15) |
 
 O `ns.relevante(e, ctx)` dá falso em seis casos (fora deles dá verdadeiro):
 
@@ -657,3 +658,18 @@ Uma nota nova ou mudada vale com `/reload` depois de rodar o gerador. Instalar a
 ### 14.4 Banco de prova
 
 `rodar-janela.mjs --notas <arquivo.lua>` carrega o Lua do addon de notas antes do `.toc`, como o jogo faz; o C2 não é cobrado na aba `notas`. `ferramentas\guia\testar-notas.mjs` (na suíte como `notas-GuiaForever`) cobre o gerador (markdown, escape, ida e volta pelo Lua, ordem da pasta) e desenha a aba com a nota de exemplo `casos-notas\2026-01-02-exemplo.md` e sem notas: 31 casos. Mutações pegas em 2026-11-29: escape sem `\ddd` (5 falhas) e `sec` sem `limite` (1 falha). Resultado: `testar-notas` 0 falhas; `rodar-janela --estrito --abrir --desenhar` 0 erros e 0 avisos, com e sem `--notas`; o PALADIN também 0. Nada disso rodou no jogo ainda.
+
+## 15. Perk Talented (1.7, 2026-12-19)
+
+Pedido do dono em 2026-12-19: o Rurik tem o perk Talented 5/5 (árvore Legacy), e o guia mostrava "Thundering Strikes 1/5 now" com os cinco pontos já gastos. O Talented traz cada ponto de talento um nível antes por rank (5 ranks: o primeiro ponto no 5 em vez do 10), e o teto continua 51 (`[busca]`, ver `comum\referencia\forever.md`).
+
+| Peça | Contrato |
+|---|---|
+| `ns.pontosTalentoDetalhe()` (`Estado.lua`) | devolve `livres, gastos` da árvore de classe (`quantity` e `spent` do `C_Traits.GetTreeCurrencyInfo`, com as mudanças não aplicadas); nil no que o jogo não disser. `ns.pontosTalento()` continua devolvendo só os livres |
+| `ns.talentoAdiantado()` (`Estado.lua`) | `(livres + gastos) - (nivel - 9)`, nunca negativo; 0 sem pontos ou sem `spent`. No teto (51 pontos) a conta cai, então vale o último valor visto, guardado em `GuiaForeverDB.personagens[<personagem>].talentoAdiantado` |
+| chaves do plano | `GuiaForeverDados[classe].ordem` continua contado do 10 sem o perk: a chave é o número do ponto mais 9 |
+| `ns.arvore.proximo()` | a chave é `10 + gastos` (os gastos do jogo; sem `spent`, a conta antiga) e o retorno leva `real`, o nível com o Talented |
+| `ns.arvore.adiantado()` e `ns.arvore.nivelReal(chave)` | o adiantamento e a chave menos ele (mínimo 1); a faixa, as marcas e o tooltip da árvore, a aba Talents (Next points e a tabela das opções), o "Coming up" da aba Now e o provedor `talento` mostram o nível real |
+| `talento = true` nas dicas | `ns.dicas()` devolve uma vista em que `nivel`, `de` e `ate` dessas entradas andam o adiantamento para trás, nunca abaixo do 10 e sem mexer no `ate` 60, com a lista reordenada pelo nível; sem entrada marcada ou sem o perk, a tabela original. O treino de classe sem Naowh (`Agora.lua`) pula as magias com `talento`, que não se treinam |
+
+O perk não é lido pelo nó da árvore Legacy (o nó não está mapeado); a conta pelo total da árvore vale para qualquer rank e para qualquer personagem. Banco de prova: verificações f1 a f7 do `rodar-janela.mjs --classe PALADIN --paladino` (Talented 5 no nível 22 e no 25, e sem o perk). O checador das dicas aceita `talento` só como `true` (caso `ruim-talento-texto.lua`).

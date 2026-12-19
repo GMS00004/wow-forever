@@ -95,19 +95,39 @@ function A.resumoOpcoes(e)
   return table.concat(textos, " or "), cortarTxt(table.concat(partes, " / "), 80), dica
 end
 
--- O proximo ponto a gastar: gastos = (nivel - 9) - pontos livres; a entrada e a do nivel 10 + gastos.
+-- Os niveis do plano (as chaves de `ordem`) contam do 10 sem o perk Talented: a chave e o numero do
+-- ponto mais 9. O nivel em que o ponto chega de verdade e a chave menos o adiantamento do Talented,
+-- que a base le do jogo (ns.talentoAdiantado); sem o perk, os dois sao iguais.
+function A.adiantado()
+  local a = ns.talentoAdiantado and ns.talentoAdiantado() or 0
+  return type(a) == "number" and a or 0
+end
+
+function A.nivelReal(chave)
+  if type(chave) ~= "number" then return chave end
+  local r = chave - A.adiantado()
+  if r < 1 then r = 1 end
+  return r
+end
+
+-- O proximo ponto a gastar: a entrada do nivel 10 + pontos gastos (o jogo diz quantos; sem isso,
+-- gastos = (nivel - 9) - livres). `nivel` e a chave do plano; `real`, o nivel com o Talented.
 -- nil sem ponto livre, sem plano ou quando o jogo nao diz quantos pontos sobram.
 function A.proximo()
-  local livres = ns.pontosTalento and ns.pontosTalento()
+  local livres, gastos
+  if ns.pontosTalentoDetalhe then livres, gastos = ns.pontosTalentoDetalhe() end
+  if type(livres) ~= "number" then livres = ns.pontosTalento and ns.pontosTalento() end
   if type(livres) ~= "number" or livres <= 0 then return nil end
-  local nivel = ns.estado and ns.estado.nivel
-  if type(nivel) ~= "number" then return nil end
-  local gastos = (nivel - 9) - livres
+  if type(gastos) ~= "number" then
+    local nivel = ns.estado and ns.estado.nivel
+    if type(nivel) ~= "number" then return nil end
+    gastos = (nivel - 9) - livres
+  end
   if gastos < 0 then return nil end
   local alvo = 10 + gastos
   local e = A.plano()[alvo]
   if not e then return nil end
-  local r = { nivel = alvo }
+  local r = { nivel = alvo, real = A.nivelReal(alvo) }
   for k, v in pairs(e) do r[k] = v end
   return r
 end
@@ -144,8 +164,11 @@ local function minuscula(t)
   return type(t) == "string" and string.lower(t) or nil
 end
 
--- "15-16" ou "10,12-13" a partir de uma lista de niveis em ordem.
-local function formatarNiveis(niveis)
+-- "15-16" ou "10,12-13" a partir de uma lista de chaves do plano em ordem, ja no nivel real
+-- (A.nivelReal: com o Talented, cada ponto chega antes).
+local function formatarNiveis(chaves)
+  local niveis = {}
+  for i, c in ipairs(chaves) do niveis[i] = A.nivelReal(c) end
   local partes, i = {}, 1
   while i <= #niveis do
     local j = i
@@ -284,7 +307,7 @@ local function textoFaixa(plano, prox)
   if prox then
     if prox.opcoes then
       local _, sub = A.resumoOpcoes(prox)
-      if sub then return "Plan now (level " .. prox.nivel .. "): " .. sub, true end
+      if sub then return "Plan now (level " .. tostring(prox.real or prox.nivel) .. "): " .. sub, true end
     end
     local agora = prox.tbd and "your pick (sources differ)" or prox.texto
     local fim = "Plan: " .. tostring(agora) .. " now"
@@ -296,15 +319,18 @@ local function textoFaixa(plano, prox)
     for _, nivel in ipairs(niveis) do
       local e = plano[nivel]
       if e and not e.tbd and e.nome and e.nome ~= prox.nome then
-        return fim .. ", " .. e.nome .. " at " .. nivel
+        return fim .. ", " .. e.nome .. " at " .. A.nivelReal(nivel)
       end
     end
     return fim
   end
   local nivel = ns.estado and ns.estado.nivel
   if type(nivel) ~= "number" then return nil end
-  local n = math.max(nivel + 1, 10)
-  local e = plano[n]
+  -- o proximo nivel e real; a entrada do plano e a da chave (nivel + adiantamento do Talented)
+  local n = nivel + 1
+  local chave = n + A.adiantado()
+  if chave < 10 then chave = 10; n = A.nivelReal(10) end
+  local e = plano[chave]
   if not e then return nil end
   return "Plan: next point at level " .. n .. ": " .. (e.tbd and "your pick (sources differ)" or e.texto)
 end
@@ -376,7 +402,7 @@ local function marcarOpcao(botao, info, op, ctx, d)
   end
   if #letrasAgora > 0 then
     local _, sub = A.resumoOpcoes(prox)
-    d.plano = "Now, level " .. prox.nivel .. ": " .. tostring(sub)
+    d.plano = "Now, level " .. tostring(prox.real or prox.nivel) .. ": " .. tostring(sub)
     d.aberto = table.concat(rotulos, ", ")
     mostrarTexto(botao, table.concat(letrasAgora, " "), COR_NOW)
     return true
@@ -439,9 +465,9 @@ local function marcarBotao(botao, cfg, ctx)
     end
     if #pend > 0 then
       local p = pend[1]
-      d.plano = "Plan: level " .. p.nivel .. (p.rank and (", " .. p.rank .. "/" .. (p.max or "?")) or "")
+      d.plano = "Plan: level " .. A.nivelReal(p.nivel) .. (p.rank and (", " .. p.rank .. "/" .. (p.max or "?")) or "")
     else
-      d.plano = "Plan: done at level " .. ultimo.nivel
+      d.plano = "Plan: done at level " .. A.nivelReal(ultimo.nivel)
         .. (ultimo.rank and (", " .. ultimo.rank .. "/" .. (ultimo.max or "?")) or "")
     end
     local ehProximo = false
