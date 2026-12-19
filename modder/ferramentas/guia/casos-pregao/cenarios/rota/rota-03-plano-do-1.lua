@@ -59,7 +59,7 @@ return {
       b.igual(p.motivo, "fim", "motivo: fim")
       b.igual(R.chega, 150, "a compra leva ao alvo")
       b.igual(R.proximo, "ah", "proximo: AH")
-      b.igual(R.atual, { i = 1, magia = 3919, nome = "Rough Dynamite", de = 1, ate = 59, faltam = 119, encantar = false }, "passo atual")
+      b.igual(R.atual, { i = 1, magia = 3919, nome = "Rough Dynamite", de = 1, ate = 59, faltam = 119, media = 119, encantar = false }, "passo atual")
       b.igual(R.curtos, {}, "nenhum item curto")
       b.falso(R.velho, "fonte nao velha")
       b.igual(R.vender, {}, "nada a vender")

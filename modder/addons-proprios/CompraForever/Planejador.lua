@@ -504,6 +504,7 @@ end
 -- * Receita atual nao conhecida chama "trainer" so se a origem nao e leilao/vendedor (padrao).
 -- * Sem passo atual e sem outra regra, proximo = "none".
 -- * Margem de quantidade: compra para ceil(k*(100+margem)/100) crafts; a sobra volta ao estoque virtual.
+-- * Folga (secao 18.1): o n de cada passo ja vem com a folga de e.folga; a margem acima entra por cima dele.
 -- * Fonte ausente para um reagente: falta "semPreco".
 -- * Linhas de leilao: uma por item (passo = primeiro passo que comprou), ordem passo e depois custo maior.
 -- * Dicas: foco em maiuscula ("ANVIL"), "PLACE <objeto>", "LEARN <padrao>".
@@ -514,6 +515,16 @@ local rsort = table.sort
 local rlower, rupper = string.lower, string.upper
 local RVAZIO = {}
 local RHUGE = math.huge
+local rsqrt = math.sqrt
+
+-- folga de compra (CONTRATO 18.1; a regra esta em ferramentas\pregao\CONTRATO.md 10.14): o z da normal de cada nivel,
+-- pela chave floor(folga * 10 + 0.5). Nivel fora da tabela (ou 0, ou nil) desliga a folga: crafts pela media.
+ns.FOLGA_Z = { [900] = 1.2815515655446004, [950] = 1.6448536269514722, [990] = 2.3263478740408408,
+               [999] = 3.090232306167813 }
+local function rZ(folga)
+  if type(folga) ~= "number" or folga <= 0 then return nil end
+  return ns.FOLGA_Z[rfloor(folga * 10 + 0.5)]
+end
 
 local function rChavesNum(t)
   local l = {}
@@ -586,32 +597,90 @@ function ns.rotaGanho(rota, trecho, magia, s, credito, de)
   return rGanho(rec, credito and rPacote(rota, trecho, rec, de) or RVAZIO, s, credito)
 end
 
--- crafts que faltam no passo a partir de s (nil e o x se quebrado); `corte` troca o ate (limite de nivel)
-function ns.rotaFaltam(rota, trecho, passo, s, credito, corte)
+-- somas da conta de crafts de um passo (10.14): mu, V e K com o credito; mu0, V0 e K0 so com a receita do passo
+local function rSomaNova()
+  return { mu = 0, V = 0, K = 0, mu0 = 0, V0 = 0, K0 = 0, sem0 = false }
+end
+
+-- soma a pericia x: os tres momentos dos pontos de um pacote (g ganho, v variancia, w terceiro cumulante) viram media,
+-- variancia e assimetria dos crafts por ponto. Devolve false se o ganho e <= 0 (passo quebrado em x).
+local function rSomar(S, rec, lista, x, credito)
+  local c = ns.rotaChance(rec, x)
+  local p = rec.pontos == nil and 1 or rec.pontos
+  local g0 = c * p
+  local v0 = c * (1 - c) * p * p
+  local w0 = c * (1 - c) * (1 - 2 * c) * p * p * p
+  local g, v, w = g0, v0, w0
+  if credito then
+    for i = 1, #lista do
+      local f = lista[i].rec
+      local k = lista[i].k
+      local cf = ns.rotaChance(f, x)
+      local pf = f.pontos == nil and 1 or f.pontos
+      g = g + k * cf * pf
+      v = v + k * cf * (1 - cf) * pf * pf
+      w = w + k * cf * (1 - cf) * (1 - 2 * cf) * pf * pf * pf
+    end
+  end
+  if g <= 0 then return false end
+  local g3 = g * g * g
+  S.mu = S.mu + 1 / g
+  S.V = S.V + v / g3
+  S.K = S.K + 3 * v * v / (g3 * g * g) - w / (g3 * g)
+  if g0 > 0 then
+    local h3 = g0 * g0 * g0
+    S.mu0 = S.mu0 + 1 / g0
+    S.V0 = S.V0 + v0 / h3
+    S.K0 = S.K0 + 3 * v0 * v0 / (h3 * g0 * g0) - w0 / (h3 * g0)
+  else
+    S.sem0 = true
+  end
+  return true
+end
+
+local function rQuantil(mu, V, K, z)
+  if V > 1e-12 then return mu + z * rsqrt(V) + ((z * z - 1) / 6) * (K / V) end
+  return mu
+end
+
+-- crafts das somas: n (com a folga do z; sem z, a media) e a media. O numero so com a receita do passo e teto do
+-- numero com credito (o credito so ajuda), entao a principal laranja nunca pede mais crafts que pontos.
+local function rCrafts(S, z)
+  local media = rceil(S.mu - 1e-9)
+  if not z then return media, media end
+  local t = rQuantil(S.mu, S.V, S.K, z)
+  if not S.sem0 then
+    local t0 = rQuantil(S.mu0, S.V0, S.K0, z)
+    if t0 < t then t = t0 end
+  end
+  local n = rceil(t - 1e-9)
+  if n < media then n = media end
+  return n, media
+end
+
+-- crafts que faltam no passo a partir de s: n (com a `folga`, em por cento; nil ou 0 = pela media) e a media. Passo
+-- quebrado devolve nil e o x onde quebra. `corte` troca o ate (limite de nivel, teto do rank).
+function ns.rotaFaltam(rota, trecho, passo, s, credito, corte, folga)
   local rec = rota and rota.receitas and rota.receitas[passo.magia]
   if not rec then return nil end
   local ate = passo.ate
   if corte and corte < ate then ate = corte end
-  if s >= ate then return 0 end
+  if s >= ate then return 0, 0 end
   local lista = credito and rPacote(rota, trecho, rec, passo.de) or RVAZIO
-  local t = 0
+  local S = rSomaNova()
   for x = rmax(s, passo.de), ate - 1 do
-    local g = rGanho(rec, lista, x, credito)
-    if g <= 0 then return nil, x end
-    t = t + 1 / g
+    if not rSomar(S, rec, lista, x, credito) then return nil, x end
   end
-  return rceil(t - 1e-9)
+  return rCrafts(S, rZ(folga))
 end
 
--- maior pericia atingida com k crafts do passo a partir de s
-local function rAvancar(rec, lista, s, de, ate, k, credito)
-  local t = 0
+-- maior pericia atingida com k crafts do passo a partir de s (a mesma conta, com o z da folga)
+local function rAvancar(rec, lista, s, de, ate, k, credito, z)
+  local S = rSomaNova()
   local x = rmax(s, de)
   while x < ate do
-    local g = rGanho(rec, lista, x, credito)
-    if g <= 0 then return x end
-    t = t + 1 / g
-    if rceil(t - 1e-9) > k then return x end
+    if not rSomar(S, rec, lista, x, credito) then return x end
+    if rCrafts(S, z) > k then return x end
     x = x + 1
   end
   return ate
@@ -627,6 +696,10 @@ function ns.planejarRota(e)
   local desconto = e.desconto or 0
   local tolerancia = e.tolerancia or 0
   local margem = e.margem or 0
+  -- folga de compra (secao 18.1): nivel em por cento; fora da tabela, sem folga
+  local folga = e.folga
+  local zFolga = rZ(folga)
+  if not zFolga then folga = 0 end
   -- estacionado (secao 17): o dono crafta ao lado do treinador, com o vendedor ali; a bolsa so conta o que vem da AH e
   -- do correio (o do vendedor ele compra na hora, e o craftado que ninguem consome ele vende ali mesmo)
   local estacionar = e.estacionar == true
@@ -649,7 +722,7 @@ function ns.planejarRota(e)
     nome = rota and rota.nome, curto = rota and rota.curto, pericia = pericia, max = e.max, alvo = alvo,
     limite = alvo, estado = "ok", passos = {}, chega = pericia, curtos = {}, treinar = {}, rank = nil,
     dicas = {}, reservar = {}, vender = {}, restante = 0, scan = {}, proximo = "none", fonte = e.fonte,
-    velho = false,
+    velho = false, folga = folga,
   }
   plano.rota = info
 
@@ -791,13 +864,13 @@ function ns.planejarRota(e)
   for i = 1, #passos do
     local p = passos[i]
     p.i = i
-    local n = 0
+    local n, media = 0, 0
     if pericia < p.ate and p.de < limite then
-      local x
-      n, x = ns.rotaFaltam(rota, p.trecho, p, pericia, credito, limite)
-      if n == nil then info.lacuna = x; return portao("lacuna", "none") end
+      n, media = ns.rotaFaltam(rota, p.trecho, p, pericia, credito, limite, folga)
+      if n == nil then info.lacuna = media; return portao("lacuna", "none") end
     end
     p.n = n
+    p.media = media
     p.k = 0
     if n > 0 and not atual then atual = p end
   end
@@ -1262,7 +1335,7 @@ function ns.planejarRota(e)
       estado = "compra"
     end
     info.passos[#info.passos + 1] = { de = p.de, ate = p.ate, magia = p.magia, nome = p.nome, n = p.n,
-                                      estado = estado }
+                                      media = p.media, estado = estado }
     if p.n > 0 then
       local ateC = rmin(p.ate, limite)
       if p.k > 0 then
@@ -1275,7 +1348,7 @@ function ns.planejarRota(e)
         else
           if p.k > 0 then
             local lista = credito and rPacote(rota, p.trecho, p.rec, p.de) or RVAZIO
-            chega = rmax(chega, rAvancar(p.rec, lista, chega, p.de, ateC, p.k, credito))
+            chega = rmax(chega, rAvancar(p.rec, lista, chega, p.de, ateC, p.k, credito, zFolga))
           end
           parou = true
         end
@@ -1285,7 +1358,13 @@ function ns.planejarRota(e)
   info.chega = chega
   if atual then
     info.atual = { i = atual.i, magia = atual.magia, nome = atual.nome, de = atual.de, ate = atual.ate,
-                   faltam = atual.n, encantar = atual.rec.encantar and true or false }
+                   faltam = atual.n, media = atual.media, encantar = atual.rec.encantar and true or false }
+    -- teto do rank treinado dentro do passo atual (secao 18.2): o lote para nele, e nao no fim do passo
+    local teto = e.max
+    if teto and pericia < teto and teto < atual.ate then
+      info.atual.teto = teto
+      info.atual.faltamTeto = ns.rotaFaltam(rota, atual.trecho, atual, pericia, credito, teto, folga)
+    end
   end
 
   -- curtos (da primeira tentativa que falhou)

@@ -295,6 +295,7 @@ rotas = {
   versao = 1, geradoEm = 1795470000,                    -- epoch da rodada do legado
   fonte = { tipo = "full", em = 1795467617, n = 6944 }, -- ou { tipo = "publica", em = <epoch da foto> }
   credito = true, treinoAte = nil,                      -- crafts com o credito dos intermediarios; --treino-ate
+  folga = 99,                                           -- 0.6.5: nivel da folga que a ferramenta usou (secao 18.1)
   auto = true,                                          -- 0.5.1: so com o recalculo automatico ligado (12.7)
   itens = { [id] = { nome = "Linen Cloth", vende = 13, pilha = 20, vinculo = 0, alta = 56 } },  -- todo item citado por uma rota; alta (opcional, 0.6.4): secao 17.3
   profs = {
@@ -333,6 +334,8 @@ rotas = {
   Ferramenta, objeto de acampamento e padrão também entram em `fontes`.
 - `ranks.nivel`: o Naowh traz `null`; o gerador põe 10, 20 e 35 pelos tetos 150, 225 e 300
   (`comum\referencia\profissoes-forever.md:28`). O Apprentice (teto 75) não aparece em `ranks`.
+- Desde a 0.6.5 (seção 18.1) cada passo traz `crafts` (com a folga de `rotas.folga`) e `media` (pela média), e os
+  `totais` do trecho trazem `craftsMedia`; rota gerada antes disso não tem os campos, e aí `media` vale `crafts`.
 - `crafts` dos passos já vem com o crédito dos intermediários quando `credito = true` (12.4). Em jogo, o planejador
   refaz os crafts a partir da perícia real com a mesma fórmula; `testar-rota.mjs` (R20) confere que o Lua dá o mesmo
   número que o JS em todo passo das 12 rotas.
@@ -946,3 +949,59 @@ o dobro do mínimo e a mediana (o Silverleaf, a 16c, parava no 22c).
   que vai a 80 antes da cotação cancela, rebusca e para); `rota-33` passou a comprar a 50 (abaixo do limite 54). `rota`
   36 e `compra` 24, 0 erros. Mutação conferida (o limite de alta desligado): quebra o `rota-33` e o `rota-34`. `Dados.lua`
   regerado só pelo `gerar-dados.mjs` (sem refazer a rota), `checar-dados` ok. Vale com `/reload`.
+
+## 18. Folga de compra e teto do rank (0.6.5, 2026-12-19)
+
+Na noite de 18 para 19/12 a Alchemy do Rurik parou duas vezes por falta de material. No 78: o lote de 20 Minor
+Fortitude (passo 70-90) seguiu craftando com o personagem em 75/75 de Apprentice, e 7 crafts não deram ponto (14
+Earthroot e 7 Peacebloom); a compra, pela média, não tinha sobra nenhuma. No 129: 43 crafts de Elixir of Wisdom deram
+39 pontos, e o plano tinha 42. Pedido do dono: "Eu quero que ainda seja mais liberal com o número de materiais que eu
+compro, porque, se sobrar alguma coisa, eu só vendo no auction house. Eu perco 5%, só." Evidência e contas em
+`estado\2026-12-19-investigacao-calculo-rotas.md`, na pasta do jogador.
+
+### 18.1 Folga
+
+A regra, os níveis, o `z` e a fórmula estão em `ferramentas\pregao\CONTRATO.md`, seção 10.14, e valem aqui sem
+mudança: é a mesma aritmética dos dois lados, e os dois têm de dar o `media` e o `n` de cada caso do
+`ferramentas\pregao\testes\casos-folga.json`.
+
+- `Planejador.lua`: `ns.FOLGA_Z = { [900] = ..., [950] = ..., [990] = ..., [999] = ... }` e
+  `ns.rotaFaltam(rota, trecho, passo, s, credito, corte, folga)`. Com o passo inteiro devolve `n, media` (`n` com a
+  folga, `media` como antes); passo quebrado segue devolvendo `nil, x`; `s >= ate` devolve `0, 0`. `folga` nil, 0 ou
+  fora da tabela vale 0 (`n == media`, o comportamento de antes, bit a bit). O pacote sai do `rPacote` de hoje (fonte
+  `F` no trecho); a principal é o primeiro componente, com `k = 1`.
+- `rAvancar` ganha `folga`: a maior perícia `x` tal que os crafts de `s` a `x`, pela mesma conta, cabem em `k`.
+- `ns.planejarRota(e)` lê `e.folga` (por cento; nil vale 0, para a função pura e os testes antigos não mudarem). O
+  `n` de cada passo, a caminhada, o trecho de compra, o `vendedorAgora` e o `chega` usam o número com a folga.
+  Saída nova: `rota.folga` (o nível usado), `rota.passos[i].media`, `rota.atual.media`. A margem percentual
+  (`e.margem`, `/compra margin`) continua por cima, sem mudança.
+- `Nucleo.lua`: `PADROES.folga = 99` (a configuração gravada sem o campo ganha o padrão ao carregar) e `folga =
+  cfg.folga` no contexto do planejador. `/compra folga` mostra o nível; `/compra folga <0|90|95|99|99.9>` troca e
+  replaneja; outro valor responde `folga must be 0, 90, 95, 99 or 99.9`. `/compra spare` é o mesmo comando.
+- Painel: a linha do passo atual mostra a média e a sobra: `Now <nome> <de>-<ate>: <media> left (+<n - media> spare)`;
+  sem sobra (`n == media`), a linha de hoje.
+- `Dados.lua`: `rotas.folga` (o nível que a ferramenta usou) e `media` em cada passo; `crafts` passa a ser o número
+  com a folga. O addon não lê nenhum dos três para planejar (refaz a conta da perícia de agora com o `cfg.folga`).
+- `ferramentas\compra\testar-rota.mjs`: R20 compara o `ns.rotaFaltam` com o `crafts` do passo usando o
+  `rotas.folga` do `Dados.lua`, e com o `media` usando folga 0. R21 novo: cada caso do `casos-folga.json` montado como
+  uma rota de um passo (intermediário = reagente de fonte `F`, com `num` unidades por craft e receita que faz `den`),
+  e o `ns.rotaFaltam` tem de dar o `media` e o `n` de cada nível.
+
+### 18.2 Teto do rank
+
+O máximo do rank treinado (`e.max`, lido da janela da profissão) pode cair dentro do passo atual. Até a 0.6.4 o lote
+usava só o fim do passo como parada, e crafts acima do máximo gastavam material sem dar ponto.
+
+- `ns.planejarRota`: quando `e.max ~= nil`, `e.pericia < e.max` e `e.max < atual.ate`, `rota.atual.teto = e.max` e
+  `rota.atual.faltamTeto` = os crafts (com a folga) da perícia de agora até `e.max`, pela mesma conta com `corte =
+  e.max`. Fora disso os dois campos são nil. As compras não mudam: seguem até o `limite` (o teto do nível do
+  personagem), porque o rank seguinte se treina no caminho.
+- `Compra.lua`: o lote é `B = min(atual.faltamTeto ou atual.faltam, 20, o que a bolsa permite)`, e a parada do lote
+  (o `ate` da pendência, do principal e dos intermediários) é `atual.teto ou atual.ate`. Com a perícia no teto, a
+  primeira regra do botão segue a de hoje: `Train <rank> (<custo>)` ou `<rank> needs level <n>`.
+- Painel: com `atual.teto`, a linha do passo atual termina em `, cap <teto>` (depois da sobra, se houver). A linha
+  `TRAIN <rank> <custo>` de hoje já aparece assim que o rank pode ser treinado.
+- Bancada: `rota-37` novo, o caso de 18/12: Apprentice 75/75 dentro de um passo que vai além do 75, perícia subindo a
+  cada craft; o lote para no 75, nenhum craft acontece com a perícia no máximo, e o botão passa a `Train Journeyman`.
+  Mutação a conferir: sem o teto no lote, o cenário falha. `rota-38`: a folga compra a mais que a média e a linha do
+  painel mostra a sobra; com `/compra folga 0`, os números de antes. Os cenários anteriores rodam com folga 0.

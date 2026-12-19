@@ -2,7 +2,7 @@
 ## Title: CompraForever
 ## Notes: Scan the AH, buy, craft and vendor for profit
 ## Author: Guilherme
-## Version: 0.6.4
+## Version: 0.6.5
 ## SavedVariables: CompraForeverDB
 ## SavedVariablesPerCharacter: CompraForeverCharDB
 ## OptionalDeps: GuiaForever

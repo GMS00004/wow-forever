@@ -3,7 +3,9 @@
 // Uso: node legado.mjs [--ate 150] [--marcos "150"] [--de "Enchanting=37,Alchemy=12"] [--feito "Leatherworking=150"]
 //                      [--profissoes "alchemy,tailoring"] [--desconto-vendedor 0] [--tempo-craft 10]
 //                      [--relatorio <arquivo.md>] [--sem-faixas] [--sem-credito] [--rotas <arquivo.json>]
-//                      [--especializacao 10660] [--sem-receita 6617]
+//                      [--especializacao 10660] [--sem-receita 6617] [--folga 99]
+//   --folga <n>: folga de compra (secao 10.14): crafts que cobrem cada passo em n% das vezes em vez da media; n em 0 (media),
+//                90, 95, 99 (padrao) ou 99.9; 0.99 e 99 valem o mesmo.
 import { pathToFileURL } from 'node:url';
 import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,6 +13,7 @@ import { ARQ_PRECOS, DADOS, lerJson, moeda, arqReceitas, acharProfissao, PROFISS
 import { calcular, comDesconto, lerDesconto, aprendeTxt } from './crafts.mjs';
 import { escolherRota } from './rota.mjs';
 import { carregarNaowh } from './naowh.mjs';
+import { craftsComFolga, lerFolga, FOLGA_PADRAO } from './folga.mjs';
 
 const JANELA_AUCTIONATOR = 21600; // segundos, como no crafts.mjs
 const CORTE_LEILAO = 0.95;        // o leilao fica com 5% (inferido do cliente, como no crafts.mjs)
@@ -19,7 +22,7 @@ const APPRENTICE_CAP = 75;        // teto do Apprentice; o Journeyman vai a 150
 const FAIXAS = [50, 75, 100, 125, 150, 175, 200, 250, 275];
 // Custo de um craft na escolha da rota e do fabricar (secao 10.3), em cobre. So pesa na escolha; os totais sao so ouro.
 export const TEMPO_CRAFT = 10;
-const USO = 'uso: node legado.mjs [--confianca 0.9] [--ate 150] [--marcos "150"] [--treino-ate 200] [--de "Enchanting=37"] [--feito "Leatherworking=150"] [--profissoes "alchemy,tailoring"] [--desconto-vendedor 0] [--tempo-craft 10] [--relatorio <arq.md>] [--sem-faixas] [--sem-credito] [--rotas <arq.json>] [--especializacao 10660] [--sem-receita 6617]';
+const USO = 'uso: node legado.mjs [--confianca 0.9] [--ate 150] [--marcos "150"] [--treino-ate 200] [--de "Enchanting=37"] [--feito "Leatherworking=150"] [--profissoes "alchemy,tailoring"] [--desconto-vendedor 0] [--tempo-craft 10] [--relatorio <arq.md>] [--sem-faixas] [--sem-credito] [--rotas <arq.json>] [--especializacao 10660] [--sem-receita 6617] [--folga 99]';
 
 const chave = (id) => String(id);
 const reagentesDe = (r) => r.reagentes.filter((g) => Number(g.id) !== 0 && g.qtd > 0);
@@ -448,35 +451,39 @@ function chanceEm(r, s) {
 }
 
 // Credito dos intermediarios (secao 10.10): fabricar reagente tambem da ponto. Devolve uma copia da rota com, em cada
-// passo, esperado e crafts refeitos pelo ganho do pacote (1 craft da receita do passo mais os intermediarios de fonte F
-// que ele pede, ate 3 niveis, sem ciclo, so os que se aprendem na pericia de do passo). Passo com ganho <= 0 fica como
-// estava. Funcao pura.
-export function creditarIntermediarios(receitas, rota, custos) {
+// passo, esperado, media e crafts refeitos pelo pacote (1 craft da receita do passo mais os intermediarios de fonte F
+// que ele pede, ate 3 niveis, sem ciclo, so os que se aprendem na pericia de do passo). opcoes.folga (padrao 0, secao
+// 10.14): com folga, crafts e o numero que cobre o passo nesse nivel; sem, a media. Passo com ganho <= 0 fica como estava.
+// Funcao pura.
+export function creditarIntermediarios(receitas, rota, custos, opcoes = {}) {
+  const folga = opcoes.folga ?? 0;
+  // opcoes.fabricados (secao 10.15): Set de ids (mesma chave do fontes do balanco); so esses entram no pacote.
+  const fabricados = opcoes.fabricados ? new Set([...opcoes.fabricados].map((x) => chave(x))) : null;
   const porMagia = new Map(receitas.receitas.map((r) => [r.magia, r]));
-  const ganhoDe = (r, x, de, k, nivel, caminho) => {
-    let g = k * chanceEm(r, x) * r.pontos;
+  // Componentes do pacote na pericia x: { k (crafts por pacote), c (chance), p (pontos) }, a receita do passo primeiro.
+  const componentes = (r, x, de, k, nivel, caminho, saida) => {
+    saida.push({ k, c: chanceEm(r, x), p: r.pontos });
     for (const reag of reagentesDe(r)) {
       const id = chave(reag.id);
       if (nivel >= PROF_MAX || caminho.has(id)) continue;
       const f = custos.fonte(reag.id);
       if (f.letra !== 'F' || !f.receita || aprendeDeR(f.receita) > de) continue;
+      if (fabricados && !fabricados.has(id)) continue;
       const c2 = new Set(caminho);
       c2.add(id);
-      g += ganhoDe(f.receita, x, de, (k * reag.qtd) / f.receita.produto.qtd, nivel + 1, c2);
+      componentes(f.receita, x, de, (k * reag.qtd) / f.receita.produto.qtd, nivel + 1, c2, saida);
     }
-    return g;
+    return saida;
   };
   const passos = rota.passos.map((p) => {
     const r = porMagia.get(p.magia);
     if (!r) return p;
-    let esperado = 0;
-    for (let x = p.de; x < p.ate; x++) {
-      const g = ganhoDe(r, x, p.de, 1, 0, new Set());
-      if (!(g > 0)) return p;
-      esperado += 1 / g;
-    }
-    const crafts = Math.ceil(esperado - 1e-9);
-    return { ...p, esperado, crafts, materiais: p.materiais ? reagentesDe(r).map((g) => ({ id: Number(g.id), nome: receitas.itens?.[chave(g.id)]?.nome ?? chave(g.id), qtd: g.qtd * crafts })) : p.materiais };
+    const pacotes = [];
+    for (let x = p.de; x < p.ate; x++) pacotes.push(componentes(r, x, p.de, 1, 0, new Set(), []));
+    const f = craftsComFolga(pacotes, folga);
+    if (!f) return p;
+    const crafts = f.n;
+    return { ...p, esperado: f.esperado, media: f.media, crafts, materiais: p.materiais ? reagentesDe(r).map((g) => ({ id: Number(g.id), nome: receitas.itens?.[chave(g.id)]?.nome ?? chave(g.id), qtd: g.qtd * crafts })) : p.materiais };
   });
   return { ...rota, passos, totais: { ...rota.totais, crafts: passos.reduce((t, p) => t + p.crafts, 0) } };
 }
@@ -499,13 +506,41 @@ const melhorQue = (a, b) => a.chegou > b.chegou || (a.chegou === b.chegou && a.v
 
 // Uma avaliacao com os precos de leilao ajustados (ajuste, ou null para o minimo): rota, balanco e a busca de
 // ferramentas (tira as receitas de uma ferramenta se a rota ainda chega e a nota melhora).
-function avaliarCom(receitas, precos, linhas, { de, ate, agora, tempo, ajuste, treinoAte = null, credito = true, confianca = null, semRecarga = null }) {
+function avaliarCom(receitas, precos, linhas, { de, ate, agora, tempo, ajuste, treinoAte = null, credito = true, confianca = null, semRecarga = null, folga = 0 }) {
   const custos = custosComTempo(receitas, precos, { agora, tempo, ajuste });
   const custoPonto = custoPontoLegado(custos);
+  // Credito so do que o balanco fabrica (secao 10.15): voltas ate o conjunto de itens F do balanco repetir.
   const rodar = (semMagias) => {
-    const escolhida = escolherRota(receitas, precos, { de, ate, agora, sem: [], so: null, conhecidas: new Set(), semMagias, custoPonto, confianca });
-    const rota = credito ? creditarIntermediarios(receitas, escolhida, custos) : escolhida;
-    return { rota, bal: balanco(receitas, precos, rota, linhas, { agora, custos }), semMagias, custos };
+    const escolhida = escolherRota(receitas, precos, { de, ate, agora, sem: [], so: null, conhecidas: new Set(), semMagias, custoPonto, confianca, folga });
+    const fazer = (fabricados) => {
+      const rota = credito ? creditarIntermediarios(receitas, escolhida, custos, fabricados ? { folga, fabricados } : { folga }) : escolhida;
+      return { rota, bal: balanco(receitas, precos, rota, linhas, { agora, custos }) };
+    };
+    const conjuntoF = (bal) => new Set(Object.keys(bal.fontes).filter((k) => bal.fontes[k].f === 'F'));
+    const mesmo = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+    let r = fazer(null);
+    let voltasCredito = 0;
+    let caiuInterseccao = false;
+    if (credito) {
+      const vistos = [];
+      let fechou = false;
+      let F = conjuntoF(r.bal);
+      vistos.push(F);
+      for (let v = 1; v <= 4; v++) {
+        r = fazer(F);
+        voltasCredito = v;
+        const novo = conjuntoF(r.bal);
+        vistos.push(novo);
+        if (mesmo(novo, F)) { fechou = true; break; }
+        F = novo;
+      }
+      if (!fechou) {
+        const inter = new Set([...vistos[0]].filter((x) => vistos.every((c) => c.has(x))));
+        r = fazer(inter);
+        caiuInterseccao = true;
+      }
+    }
+    return { ...r, semMagias, custos, voltasCredito, caiuInterseccao };
   };
   // Receita que pede objeto de acampamento sem preco em lugar nenhum fica fora desde o comeco.
   const semPrecoObjeto = new Set();
@@ -547,9 +582,9 @@ const assinatura = (rota) => rota.passos.map((p) => `${p.magia}x${p.crafts}`).jo
 // ponto do legado, e o balanco. A rota escolhe pelo preco minimo e a compra anda no livro de ofertas; entao a conta se
 // refaz com cada item pelo preco medio da quantidade que a rota anterior comprou, ate a rota repetir (no maximo 4
 // vezes), e vale a de melhor nota. tempo: custo de um craft, em cobre. Funcao pura.
-export function avaliarProfissao(receitas, precos, { de, ate, agora, tempo = TEMPO_CRAFT, treinoAte = null, credito = true, confianca = null, semRecarga = null }) {
+export function avaliarProfissao(receitas, precos, { de, ate, agora, tempo = TEMPO_CRAFT, treinoAte = null, credito = true, confianca = null, semRecarga = null, folga = 0 }) {
   const { linhas } = calcular(receitas, precos, { pericia: de, agora });
-  const base = { de, ate, agora, tempo, treinoAte, credito, confianca, semRecarga };
+  const base = { de, ate, agora, tempo, treinoAte, credito, confianca, semRecarga, folga };
   let atual = avaliarCom(receitas, precos, linhas, { ...base, ajuste: null });
   let melhor = atual;
   let voltas = 0;
@@ -567,7 +602,7 @@ export function avaliarProfissao(receitas, precos, { de, ate, agora, tempo = TEM
     if (vistas.has(s)) break;
     vistas.add(s);
   }
-  return { de, ate, tempo, credito, rota: melhor.rota, bal: melhor.bal, linhas, custos: melhor.custos, semFerramentas: melhor.semFerramentas, voltas: voltas + 1 };
+  return { de, ate, tempo, credito, folga, rota: melhor.rota, bal: melhor.bal, linhas, custos: melhor.custos, semFerramentas: melhor.semFerramentas, voltas: voltas + 1 };
 }
 
 // Precos para o legado (secao 10.5): reagente de vendedor so se o vendedor vende sem limite (a lista
@@ -653,16 +688,19 @@ function secaoMarkdown(nome, a, faixas, jaFeito, receitas) {
 
   L.push('### Passos', '');
   if (a.credito) L.push('Crafts com o credito dos intermediarios (secao 10.10).', '');
+  if (a.folga > 0) L.push(`Folga de compra de ${a.folga}% (secao 10.14): cada passo compra os crafts que o cobrem em ${a.folga}% das vezes; quando passa da media, a media vem entre parenteses.`, '');
+  else L.push('Sem folga de compra: crafts pela media.', '');
   L.push('| Faixa | Receita | Crafts | Aprende | Custo por craft | Vendedor por craft | Padrao ou treino |', '|---|---|---|---|---|---|---|');
   for (const p of rota.passos) {
     const c = a.custos.porReceita.get(p.magia);
     const custo = c ? Math.round(c.m) : p.custo;
     const extra = c && c.cpu > 1.0001 ? ` (+${Math.round((c.cpu - 1) * 10) / 10} crafts de reagente)` : '';
     const foco = focos.has(p.magia) ? `; pede ${focos.get(p.magia)}` : '';
-    L.push(`| ${p.de}-${p.ate} | ${md(p.nome)} | ${p.crafts} | ${aprendeTxt(p)} | ${mo(custo)}${extra} | ${mo(p.vendaNpc)} | ${md(situacaoTxt(p) + foco)} |`);
+    L.push(`| ${p.de}-${p.ate} | ${md(p.nome)} | ${(p.media ?? p.crafts) !== p.crafts ? `${p.crafts} (media ${p.media})` : p.crafts} | ${aprendeTxt(p)} | ${mo(custo)}${extra} | ${mo(p.vendaNpc)} | ${md(situacaoTxt(p) + foco)} |`);
   }
   L.push('');
 
+  if (a.custoFolga != null) L.push(`Custo da folga neste trecho: ${sinal(a.custoFolga)} de material (${mo(t.materiais)} com a folga contra ${mo(t.materiais - a.custoFolga)} comprando pela media).`, '');
   L.push('### Lista de compras', '', '| Item | Quantidade | Onde | Total | A venda agora | Saidas por dia | Aviso |', '|---|---|---|---|---|---|---|');
   for (const c of bal.compras) {
     const aviso = c.aviso === 'metade' ? 'mais da metade do que esta a venda: comprar em dias diferentes' : c.aviso === 'falta' ? 'mais do que esta a venda agora' : c.aviso ?? '';
@@ -757,7 +795,7 @@ function avisosFixos(precos) {
 // ---------- linha de comando ----------
 
 function lerOpcoes(argv) {
-  const op = { ate: 150, de: {}, profissoes: Object.keys(PROFISSOES), desconto: 0, relatorio: null, faixas: true, tempo: TEMPO_CRAFT, treinoAte: null, marcos: [], feito: { leatherworking: 150 }, credito: true, rotas: null, confianca: 0.9, especializacao: [], semReceita: [] };
+  const op = { ate: 150, de: {}, profissoes: Object.keys(PROFISSOES), desconto: 0, relatorio: null, faixas: true, tempo: TEMPO_CRAFT, treinoAte: null, marcos: [], feito: { leatherworking: 150 }, credito: true, rotas: null, confianca: 0.9, especializacao: [], semReceita: [], folga: FOLGA_PADRAO };
   const pares = (v, nome) => {
     const out = {};
     for (const par of v.split(',')) {
@@ -823,6 +861,8 @@ function lerOpcoes(argv) {
       const v = argv[++i];
       if (!/^\d+(,\d+)*$/.test(v || '')) return { erro: '--sem-receita pede magias separadas por virgula, como "6617" (Rage Potion)' };
       op.semReceita = v.split(',').map(Number);
+    } else if (a === '--folga') {
+      try { op.folga = lerFolga(argv[++i]); } catch (e) { return { erro: e.message }; }
     } else if (a === '--rotas') {
       op.rotas = argv[++i];
       if (!op.rotas) return { erro: '--rotas pede um caminho' };
@@ -844,9 +884,9 @@ const somaTotais = (lista) => {
 
 // Trechos entre os marcos (secao 10.6): de 1 ao primeiro marco, de um marco ao seguinte e do ultimo ao ate. Cada um com
 // a avaliacao e, com faixas, o custo a partir de outras pericias. Devolve [{ a, faixas }]. Funcao pura.
-export function avaliarTrechos(receitas, precos, { de, ate, marcos = [], agora, tempo = TEMPO_CRAFT, treinoAte = null, faixas = true, credito = true, confianca = null, semRecarga = null }) {
+export function avaliarTrechos(receitas, precos, { de, ate, marcos = [], agora, tempo = TEMPO_CRAFT, treinoAte = null, faixas = true, credito = true, confianca = null, semRecarga = null, folga = 0 }) {
   const pontos = [de, ...marcos.filter((m) => m > de && m < ate), ate];
-  const base = { agora, tempo, treinoAte, credito, confianca, semRecarga };
+  const base = { agora, tempo, treinoAte, credito, confianca, semRecarga, folga };
   const segs = [];
   for (let i = 0; i + 1 < pontos.length; i++) {
     const a = avaliarProfissao(receitas, precos, { ...base, de: pontos[i], ate: pontos[i + 1] });
@@ -884,9 +924,9 @@ export function exportarRota(slug, receitas, segs) {
     }
     return {
       de: sg.a.de, ate: sg.a.ate, chegou: rota.chegou,
-      passos: rota.passos.map((p) => ({ magia: p.magia, de: p.de, ate: p.ate, crafts: p.crafts })),
+      passos: rota.passos.map((p) => ({ magia: p.magia, de: p.de, ate: p.ate, crafts: p.crafts, media: p.media ?? p.crafts })),
       fontes: bal.fontes,
-      totais: { custo: bal.totais.custoTotal, crafts: bal.totais.crafts, craftsExtra: bal.totais.craftsExtra },
+      totais: { custo: bal.totais.custoTotal, crafts: bal.totais.crafts, craftsMedia: rota.passos.reduce((t, p) => t + (p.media ?? p.crafts), 0), craftsExtra: bal.totais.craftsExtra },
     };
   });
   const nomesExtra = new Map();
@@ -990,8 +1030,16 @@ async function linhaDeComando(argv) {
       semRecarga.add(r.magia);
       foraPorEscolha.push(`${r.nome} (${PROFISSOES[slug].nome}, magia ${r.magia})`);
     }
-    const segs = avaliarTrechos(receitas, pr, { de, ate: op.ate, marcos: op.marcos, agora, tempo: op.tempo, treinoAte: op.treinoAte, faixas: op.faixas, credito: op.credito, confianca: op.confianca, semRecarga })
+    const segs = avaliarTrechos(receitas, pr, { de, ate: op.ate, marcos: op.marcos, agora, tempo: op.tempo, treinoAte: op.treinoAte, faixas: op.faixas, credito: op.credito, confianca: op.confianca, semRecarga, folga: op.folga })
       .map((sg) => ({ ...sg, feito: op.feito[slug] != null && sg.a.ate <= op.feito[slug] }));
+    // Custo da folga (secao 10.14): material do balanco com a folga menos o da mesma rota com crafts = media em todo passo.
+    if (op.folga > 0) {
+      for (const sg of segs) {
+        const pelaMedia = { ...sg.a.rota, passos: sg.a.rota.passos.map((p) => ({ ...p, crafts: p.media ?? p.crafts })) };
+        const b = balanco(receitas, pr, pelaMedia, sg.a.linhas, { agora, custos: sg.a.custos });
+        sg.a.custoFolga = sg.a.bal.totais.materiais - b.totais.materiais;
+      }
+    }
     const total = somaTotais(segs.map((s) => s.a.bal.totais));
     resultados.push({ slug, nome: PROFISSOES[slug].nome, segs, total, receitas, build: receitas.build, naowh: receitas.naowh?.versao ?? null });
   }
@@ -1031,7 +1079,7 @@ async function linhaDeComando(argv) {
       Object.assign(itens, ex.itens);
     }
     const fonte = precos.fonteLeilao?.tipo === 'full' ? { tipo: 'full', em: precos.fonteLeilao.em, n: precos.fonteLeilao.n } : { tipo: 'publica', em: precos.publico?.foto ?? null };
-    const json = { esquema: 1, build: resultados[0]?.build ?? null, geradoEm: agora, fonte, tempo: op.tempo, credito: op.credito, treinoAte: op.treinoAte, confianca: op.confianca, especializacao: op.especializacao, semReceita: op.semReceita, ate: op.ate, marcos: op.marcos, itens, profs };
+    const json = { esquema: 1, build: resultados[0]?.build ?? null, geradoEm: agora, fonte, tempo: op.tempo, credito: op.credito, folga: op.folga, treinoAte: op.treinoAte, confianca: op.confianca, especializacao: op.especializacao, semReceita: op.semReceita, ate: op.ate, marcos: op.marcos, itens, profs };
     await mkdir(path.dirname(path.resolve(op.rotas)), { recursive: true });
     await writeFile(op.rotas, JSON.stringify(json));
     out.push(`rotas: ${op.rotas} profs=${Object.keys(profs).length}`);

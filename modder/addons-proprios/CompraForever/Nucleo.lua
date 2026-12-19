@@ -6,7 +6,7 @@ local addon, ns = ...
 local floor, max = math.floor, math.max
 
 local PADROES = { duracao = 3, reserva = 0, desconto = 10, lucroMin = 50, margemMin = 5, grande = 10000, pequena = 3000,
-  tolerancia = 10, margem = 0, estacionar = true }
+  tolerancia = 10, margem = 0, estacionar = true, folga = 99 }
 
 -- Profissoes da modalidade de rota (CONTRATO 12.3)
 ns.PROFS = {
@@ -526,7 +526,7 @@ function ns.entradaRota()
     nivel = nivel, conhecidas = reg and reg.ids, bolsa = bolsa, correio = correio,
     dinheiro = ns.dinheiro(), espacos = ns.espacosLivres(), desconto = cfg.desconto, tolerancia = cfg.tolerancia,
     estacionar = cfg.estacionar ~= false, temScan = ns.scan ~= nil,
-    margem = cfg.margem, escadas = ns.scan and ns.scan.escadas or {}, credito = rotas.credito ~= false,
+    margem = cfg.margem, folga = cfg.folga, escadas = ns.scan and ns.scan.escadas or {}, credito = rotas.credito ~= false,
     credVenda = rr.credito, fonte = rotas.fonte, ultimoFull = CompraForeverDB.ultimoFull, agora = time(),
   }
 end
@@ -949,6 +949,19 @@ local function comando(msg)
     cfg[campo] = floor(v)
     dizer(sub .. " set to " .. cfg[campo] .. "%")
     ns.replanejar()
+  elseif sub == "folga" or sub == "spare" then
+    -- CONTRATO 18.1: folga da compra, em por cento (0 = pela media de crafts)
+    if arg == "" then
+      if (cfg.folga or 0) == 0 then dizer("folga is off (crafts by the average)")
+      else dizer("folga is " .. cfg.folga .. "%") end
+      return
+    end
+    local v = tonumber(arg)
+    if v ~= 0 and v ~= 90 and v ~= 95 and v ~= 99 and v ~= 99.9 then dizer("folga must be 0, 90, 95, 99 or 99.9") return end
+    cfg.folga = v
+    dizer(v == 0 and "folga off" or ("folga set to " .. v .. "%"))
+    ns.replanejar()
+    if ns.atualizarPainel then ns.atualizarPainel() end
   elseif sub == "park" then
     -- secao 17: estacionado (padrao) conta na bolsa so o que vem da AH; off volta a contar vendedor e craftados
     local a = string.lower(arg)
@@ -994,7 +1007,7 @@ local function comando(msg)
     cfg.duracao = v
     dizer("dur " .. v)
   else
-    dizer("/compra [reserva <valor> | desconto <0-99> | lucro <valor> | grande <valor> | pequena <valor> | mode [profit|<prof> [150|225|250|300]] | tolerance [0-1000] | margin [0-50] | park [on|off] | steps | chances | sonda [prof] | watch | unwatch | hunt | key | bait | baitkey | post | sell | duration]")
+    dizer("/compra [reserva <valor> | desconto <0-99> | lucro <valor> | grande <valor> | pequena <valor> | mode [profit|<prof> [150|225|250|300]] | tolerance [0-1000] | margin [0-50] | folga [0|90|95|99|99.9] | park [on|off] | steps | chances | sonda [prof] | watch | unwatch | hunt | key | bait | baitkey | post | sell | duration]")
   end
 end
 

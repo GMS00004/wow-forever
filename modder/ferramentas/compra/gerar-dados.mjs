@@ -168,8 +168,8 @@ const receitaLua = (r, onde) => {
   ]);
 };
 const passoLua = (p, onde) => {
-  soConhecidos(p, ['magia', 'de', 'ate', 'crafts'], onde);
-  return tabela([campo('magia', p.magia), campo('de', p.de), campo('ate', p.ate), campo('crafts', p.crafts)]);
+  soConhecidos(p, ['magia', 'de', 'ate', 'crafts', 'media'], onde);
+  return tabela([campo('magia', p.magia), campo('de', p.de), campo('ate', p.ate), campo('crafts', p.crafts), campo('media', p.media)]);
 };
 const fonteLua = (f, onde) => {
   soConhecidos(f, ['f', 'magia', 'qtd', 'custo', 'teto', 'preco'], onde);
@@ -183,7 +183,7 @@ const trechoLua = (t, onde) => {
     campo('chegou', t.chegou),
     `passos = ${arranjo(t.passos ?? [], (p, i) => passoLua(p, `${onde}.passos[${i}].`))}`,
     `fontes = ${tabela(entradas(t.fontes ?? {}, (f, k) => fonteLua(f, `${onde}.fontes[${k}].`)))}`,
-    campo('totais', t.totais, (tt) => { soConhecidos(tt, ['custo', 'crafts', 'craftsExtra'], `${onde}.totais.`); return tabela([campo('custo', tt.custo), campo('crafts', tt.crafts), campo('craftsExtra', tt.craftsExtra)]); }),
+    campo('totais', t.totais, (tt) => { soConhecidos(tt, ['custo', 'crafts', 'craftsMedia', 'craftsExtra'], `${onde}.totais.`); return tabela([campo('custo', tt.custo), campo('crafts', tt.crafts), campo('craftsMedia', tt.craftsMedia), campo('craftsExtra', tt.craftsExtra)]); }),
   ]);
 };
 function profLinhas(slug, p, onde) {
@@ -203,11 +203,12 @@ function profLinhas(slug, p, onde) {
 }
 // Devolve as linhas do campo rotas (com a indentacao de CompraForeverDados) e os contadores do resumo.
 function rotasLua(r) {
-  soConhecidos(r, ['esquema', 'geradoEm', 'fonte', 'credito', 'treinoAte', 'itens', 'profs'], '');
+  soConhecidos(r, ['esquema', 'geradoEm', 'fonte', 'credito', 'folga', 'treinoAte', 'itens', 'profs'], '');
   const cab = ['versao = 1', campo('geradoEm', r.geradoEm)].filter(Boolean).join(', ');
   const topo = [
     campo('fonte', r.fonte, fonteRotaLua),
     campo('credito', r.credito),
+    campo('folga', r.folga),
     campo('treinoAte', r.treinoAte),
     campo('auto', existsSync(MARCA_AUTO) ? true : null),
   ].filter(Boolean);

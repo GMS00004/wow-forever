@@ -251,6 +251,26 @@ function checarRotas(rot) {
       }
     }
   }
+  // (m) folga de compra (contrato 12.1): rotas.folga, se houver, e 0, 90, 95, 99 ou 99.9; cada passo com media e inteiro
+  // >= 0 e <= crafts; sem folga (0 ou ausente), media == crafts; totais.craftsMedia = soma das media (crafts, no passo sem media).
+  if (rot.folga !== undefined && ![0, 90, 95, 99, 99.9].includes(rot.folga)) falha(`(m) rotas.folga = ${rot.folga}, esperado 0, 90, 95, 99 ou 99.9`);
+  const semFolga = rot.folga === undefined || rot.folga === 0;
+  for (const [slug, p] of Object.entries(profs)) {
+    for (const [i, t] of (p.trechos ?? []).entries()) {
+      let soma = 0;
+      for (const ps of t.passos ?? []) {
+        const onde = `(m) ${slug} trecho ${i + 1} passo ${ps.magia}`;
+        if (ps.media !== undefined) {
+          if (!(Number.isInteger(ps.media) && ps.media >= 0)) falha(`${onde}: media ${ps.media} nao e inteiro >= 0`);
+          else if (ps.media > ps.crafts) falha(`${onde}: media ${ps.media} maior que crafts ${ps.crafts}`);
+          if (semFolga && ps.media !== ps.crafts) falha(`${onde}: sem folga, media ${ps.media} diferente de crafts ${ps.crafts}`);
+        }
+        soma += ps.media ?? ps.crafts;
+      }
+      if (t.totais?.craftsMedia !== undefined && t.totais.craftsMedia !== soma) falha(`(m) ${slug} trecho ${i + 1}: totais.craftsMedia ${t.totais.craftsMedia}, soma das media ${soma}`);
+    }
+  }
+
   console.log(`rotas: profs=${Object.keys(profs).length} trechos=${trechos} passos=${passos} itens=${Object.keys(itensRota).length}`);
 }
 

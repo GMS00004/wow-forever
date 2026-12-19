@@ -220,8 +220,12 @@ local function montarLinhasRota(soDicas)
     L[#L + 1] = t
   end
   if r.atual then
-    L[#L + 1] = "Now " .. tostring(r.atual.nome) .. " " .. tostring(r.atual.de) .. "-" .. tostring(r.atual.ate) .. ": "
-      .. tostring(r.atual.faltam) .. " left"
+    local a = r.atual
+    local med = a.media or a.faltam
+    local t = "Now " .. tostring(a.nome) .. " " .. tostring(a.de) .. "-" .. tostring(a.ate) .. ": " .. tostring(med) .. " left"
+    if a.faltam and med and a.faltam > med then t = t .. " (+" .. (a.faltam - med) .. " spare)" end
+    if a.teto then t = t .. ", cap " .. tostring(a.teto) end
+    L[#L + 1] = t
   end
   local nl, nv = #(plano.leilao or {}), #(plano.vendedor or {})
   if r.chega and nl + nv > 0 then

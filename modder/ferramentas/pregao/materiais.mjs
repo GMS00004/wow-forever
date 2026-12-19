@@ -33,6 +33,7 @@ export function tabelaMateriais(rotas, { prof = null, de = null, tolerancia = 10
   const L = [];
   const fonte = rotas.fonte ? `${rotas.fonte.tipo === 'full' ? 'Full do CompraForever' : 'foto publica'} de ${hora(rotas.fonte.em)}` : 'fonte desconhecida';
   L.push(`Precos: ${fonte}. Teto de compra = o maximo que o botao paga por unidade (preco da rota + ${tolerancia}%).`);
+  if (rotas.folga > 0) L.unshift(`Compra com folga de ${rotas.folga}%: cada passo compra os crafts que o cobrem em ${rotas.folga}% das vezes, mais que a media; o que sobra vende no leilao.`);
   const slugs = prof ? [prof] : Object.keys(rotas.profs ?? {});
   for (const slug of slugs) {
     const p = rotas.profs?.[slug];

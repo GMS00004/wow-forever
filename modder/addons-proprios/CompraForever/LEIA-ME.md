@@ -1,4 +1,4 @@
-# CompraForever 0.6.2
+# CompraForever 0.6.5
 
 Desde a 0.3.0 há duas modalidades: Profit (lucro, o texto abaixo) e a de rota, para subir uma profissão (seção no fim).
 O botão `CompraForeverModo`, no alto do painel, troca entre as duas.
@@ -202,6 +202,8 @@ trouxe; o Espaço busca uma vez e, no aperto seguinte, compra.
 corta a compra, e o teto de preço volta a valer (com ele, `/compra tolerance 1000` deixa o teto tão alto que na prática
 não corta).
 
+0.6.5 (2026-12-19): na rota, a compra ganhou folga. Até a 0.6.4 o lote comprava o número médio de crafts de cada passo, e no amarelo e no verde a média não basta (na noite de 18/12 a Alchemy parou duas vezes por falta de material, no 78 e no 129). Agora cada passo compra os crafts que o cobrem em 99% das vezes, e o que sobra se vende no leilão; `/compra folga` troca esse nível (`/compra folga 0` volta à média). No painel, a linha do passo atual mostra a média e a sobra, como `Now Elixir of Wisdom 90-130: 42 left (+4 spare)`. Quando o máximo do rank treinado cai dentro do passo atual, como o Apprentice 75/75 no passo 70-90 de Minor Fortitude, o lote pede só os crafts até o teto, para nele (sem gastar material em craft que não dá ponto), o botão passa a `Train <rank>` e a linha termina em `, cap <teto>`. As compras não mudam por causa do teto.
+
 Uma tecla para tudo (desde a 0.5.3): a tecla do `/compra key` (a do Guilherme é o Espaço) aperta o botão grande na AH,
 no vendedor e na janela da profissão do modo, e fica solta no resto do tempo (fora dessas janelas o Espaço volta a
 pular). Na AH ela compra, no vendedor vende a sobra e compra o fluxo e o martelo, e na janela da profissão crafta o
@@ -227,7 +229,7 @@ Limites de segurança:
 - Venda: no vendedor, o addon só vende o que craftou na rota e ainda não vendeu. Nunca vende o que já estava na bolsa
   nem o que a rota ainda precisa.
 - Correio: o que está no correio conta como estoque, então não é comprado de novo.
-- Quantidade: compra só a quantidade da rota (margem 0%). `/compra margin` põe folga, em %, se você quiser.
+- Quantidade: desde a 0.6.5, cada passo compra os crafts que o cobrem em 99% das vezes (`/compra folga`; `/compra folga 0` volta à média). `/compra margin` põe mais uma porcentagem por cima, se você quiser (padrão 0%).
 - Dinheiro e bolsa: compra até onde o dinheiro e os espaços deixam. A linha `BUY to <nível> (<motivo>)` mostra até
   que perícia a compra leva e por que para (dinheiro, espaço, preço).
 
@@ -266,7 +268,8 @@ Comandos da rota:
 | `/compra mode <prof> [150\|225\|250\|300]` | escolhe a rota de uma profissão, como `/compra mode eng 150` ou `/compra mode lw 300` (alvo padrão 150) |
 | `/compra tolerance [0-1000]` | folga sobre o teto da rota, em % (padrão 10; até 100 antes da 0.6.0) |
 | `/compra park [on\|off]` | estacionado (padrão on): a bolsa conta só o da AH, o vendedor compra só o do passo atual |
-| `/compra margin [0-50]` | quantidade a mais comprada, em % (padrão 0) |
+| `/compra margin [0-50]` | quantidade a mais comprada, em %, por cima da folga (padrão 0) |
+| `/compra folga <0\|90\|95\|99\|99.9>` | folga da compra na rota: compra os crafts que cobrem cada passo em 99% das vezes (padrão 99; 0 volta à média). `/compra spare` é o mesmo comando; `/compra folga` sozinho mostra o nível |
 | `/compra steps` | imprime os passos da rota do modo atual, com feito, agora e próximo |
 | `/compra chances` | desde a 0.5.2: quantos crafts de cada receita deram ponto, contra a chance da fórmula. O addon anota sozinho cada craft das seis profissões (pela janela da Blizzard ou pelo botão), para medir a chance real no Forever |
 | `/compra sonda prof` | diagnóstico das APIs de profissão; grava em `CompraForeverDB.sonda` (vai ao disco no `/reload`) |
@@ -275,6 +278,8 @@ Comandos da rota:
 
 Com o jogo fechado: `powershell -NoProfile -ExecutionPolicy Bypass -File ferramentas\dev-link.ps1 -Pasta addons-proprios\CompraForever -Remover -Aplicar`.
 Para voltar o PregaoForever: o mesmo comando com `-Pasta addons-proprios\PregaoForever`, sem `-Remover`.
+
+Para desfazer só a folga de compra (0.6.5): `/compra folga 0` volta à compra pela média, sem reinstalar nada.
 
 O TOC da 0.2.0 ganhou dois arquivos novos (`Vigia.lua` e `Venda.lua`). Na primeira vez com essa versão, reinicie o jogo
 (sair e entrar). `/reload` não basta.

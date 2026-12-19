@@ -6,6 +6,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ARQ_RECEITAS, ARQ_PRECOS, lerJson, moeda, pastaSavedVariables, arqReceitas, acharProfissao, PROFISSOES, faccao } from './comum.mjs';
 import { calcular, comDesconto, lerDesconto, DESCONTO_VENDEDOR, aprendeTxt } from './crafts.mjs';
+import { craftsComFolga } from './folga.mjs';
 
 const JANELA_AUCTIONATOR = 21600; // segundos: a exportacao do Auctionator so vale ate 6 horas (como no crafts.mjs)
 const TOLERANCIA = 1e-9;
@@ -278,7 +279,7 @@ const melhor = (a, b) => a.chegou > b.chegou || (a.chegou === b.chegou && a.valo
 
 // Rota so com o que da para fazer: receitas conhecidas, de treinador ou com padrao a venda agora.
 // Um padrao a venda so entra se se paga na rota (busca local: poe ou tira um padrao por vez enquanto
-// melhora). opcoes: { de, ate, agora, sem, so, conhecidas }. Funcao pura.
+// melhora). opcoes: { de, ate, agora, sem, so, conhecidas, folga (por cento, padrao 0: crafts pela media) }. Funcao pura.
 export function escolherRota(receitas, precos, opcoes) {
   const { de, ate, agora } = opcoes;
   const sit = situacaoPadroes(receitas, precos, opcoes);
@@ -330,6 +331,9 @@ export function escolherRota(receitas, precos, opcoes) {
   }
 
   const rota = atual.rota;
+  // Folga de compra (secao 10.14): a receita de cada passo ja esta escolhida; os crafts passam da media para o nivel pedido
+  // (so a receita do passo, sem intermediarios). Com folga 0 nada muda.
+  if (opcoes.folga > 0) comFolga(rota, receitas, opcoes.folga);
   for (const p of rota.passos) {
     const s = sit.get(p.magia);
     p.padrao = { situacao: s.situacao, preco: s.preco, id: s.id ?? null, nome: s.nome ?? null, listados: s.listados ?? null };
@@ -342,6 +346,38 @@ export function escolherRota(receitas, precos, opcoes) {
   alternativas(rota, receitas, linhas, sit, excluida, precos);
   rota.lucroNpc = listaLucroNpc(receitas, linhas, sit, excluida, precos, ate);
   return rota;
+}
+
+// Refaz crafts, materiais, pior caso e totais dos passos com a folga (muda a rota no lugar). O passo ganha `media`;
+// `esperado` segue sendo a media sem arredondar.
+function comFolga(rota, receitas, folga) {
+  const porMagia = new Map(receitas.receitas.map((r) => [r.magia, r]));
+  for (const p of rota.passos) {
+    const r = porMagia.get(p.magia);
+    if (!r) continue;
+    const pacotes = [];
+    for (let x = p.de; x < p.ate; x++) pacotes.push([{ k: 1, c: chanceEm(r, x), p: r.pontos }]);
+    const f = craftsComFolga(pacotes, folga);
+    if (!f) continue;
+    p.media = f.media;
+    p.crafts = f.n;
+    p.piorCaso = p.crafts * (p.vendaNpc - p.custo);
+    p.seVender = p.lucroLeilao === null ? p.piorCaso : p.crafts * p.lucroLeilao;
+    p.materiais = reagentesDe(r).map((x) => ({
+      id: Number(x.id),
+      nome: receitas.itens?.[chave(x.id)]?.nome ?? chave(x.id),
+      qtd: x.qtd * p.crafts,
+    }));
+  }
+  rota.totais = rota.passos.reduce(
+    (t, p) => ({
+      crafts: t.crafts + p.crafts,
+      custo: t.custo + p.crafts * p.custo,
+      piorCaso: t.piorCaso + p.piorCaso,
+      seVender: t.seVender + p.seVender,
+    }),
+    { crafts: 0, custo: 0, piorCaso: 0, seVender: 0 },
+  );
 }
 
 const MAX_LUCRO_NPC = 15;

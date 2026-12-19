@@ -963,19 +963,19 @@ local function acaoCraftRota()
     end
   end
   if r.encantar or atual.encantar then
-    return { texto = "Enchant manually (" .. tostring(atual.faltam or 0) .. " left)" }
+    return { texto = "Enchant manually (" .. tostring(atual.media or atual.faltam or 0) .. " left)" }
   end
-  local B = min(atual.faltam or LOTE_ROTA, LOTE_ROTA)
+  local B = min(atual.faltamTeto or atual.faltam or LOTE_ROTA, LOTE_ROTA)
   if B < 1 then B = 1 end
   local fab = proximoFabrico(slug, rr, atual.de, r, B, 0)
   if fab then
     return { texto = "Make " .. fab.n .. " " .. tostring(fab.r.nome),
-             executar = function() craftarRota(slug, fab.magia, fab.r, fab.n, false, atual.ate) end }
+             executar = function() craftarRota(slug, fab.magia, fab.r, fab.n, false, atual.teto or atual.ate) end }
   end
   local n = min(B, vezes(r))
   if n > 0 then
     return { texto = "Craft " .. n .. " " .. tostring(r.nome or atual.nome),
-             executar = function() craftarRota(slug, atual.magia, r, n, true, atual.ate) end }
+             executar = function() craftarRota(slug, atual.magia, r, n, true, atual.teto or atual.ate) end }
   end
   local pend = 0
   for id in pairs(idsDoLote(rr, atual.de, r, 0)) do pend = pend + (S.correio[id] or 0) end

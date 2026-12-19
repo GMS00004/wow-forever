@@ -47,9 +47,9 @@ receitas.itens[200].vende = 99;
 igual('R4 verde muito mais barata ainda ganha com 90%', passos(0.9)[0][0], 'Calca');
 
 // argsDaRota repete a escolha da rota de agora
-igual('A1 rota com 90%', argsDaRota({ ate: 250, marcos: [150, 225], credito: true, treinoAte: null, confianca: 0.9 }), ['--ate', '250', '--marcos', '150,225', '--confianca', '0.9']);
-igual('A2 rota pela media', argsDaRota({ ate: 250, marcos: [150, 225], credito: true, treinoAte: null, confianca: null }), ['--ate', '250', '--marcos', '150,225', '--confianca', '0']);
-igual('A3 rota antiga sem o campo: padrao', argsDaRota({ ate: 250, marcos: [150, 225], credito: true, treinoAte: null }), ['--ate', '250', '--marcos', '150,225']);
+igual('A1 rota com 90%', argsDaRota({ ate: 250, marcos: [150, 225], credito: true, treinoAte: null, confianca: 0.9 }), ['--ate', '250', '--marcos', '150,225', '--confianca', '0.9', '--folga', '99']);
+igual('A2 rota pela media', argsDaRota({ ate: 250, marcos: [150, 225], credito: true, treinoAte: null, confianca: null }), ['--ate', '250', '--marcos', '150,225', '--confianca', '0', '--folga', '99']);
+igual('A3 rota antiga sem o campo: padrao', argsDaRota({ ate: 250, marcos: [150, 225], credito: true, treinoAte: null }), ['--ate', '250', '--marcos', '150,225', '--folga', '99']);
 
 console.log(`testar-confianca: casos=${casos} erros=${erros}`);
 process.exitCode = erros > 0 ? 1 : 0;

@@ -51,6 +51,8 @@ export function argsDaRota(r) {
   if (Array.isArray(r?.especializacao) && r.especializacao.length) a.push('--especializacao', r.especializacao.join(','));
   // Receita tirada da conta por escolha do dono (legado.mjs --sem-receita, 2026-12-18): fica fora tambem no recalculo.
   if (Array.isArray(r?.semReceita) && r.semReceita.length) a.push('--sem-receita', r.semReceita.join(','));
+  // A folga de compra (secao 10.14): a mesma da rota de agora; rota sem o campo e de antes da folga e fica no padrao (99).
+  a.push('--folga', String(r?.folga ?? 99));
   return a;
 }
 

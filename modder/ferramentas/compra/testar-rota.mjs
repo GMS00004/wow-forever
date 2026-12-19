@@ -790,8 +790,10 @@ caso('R19 desempenho (Blacksmithing 1-225; 119 replanejamentos)', (e) => {
 // ---------- R20 rotas reais: ns.rotaFaltam (Lua) x crafts gravados pelo JS (Dados.lua, 12.1) ----------
 caso('R20 rotaFaltam do Lua = crafts do JS em todo passo das rotas reais', (e) => {
   carregar(readFileSync(join(modder, 'addons-proprios', 'CompraForever', 'Dados.lua'), 'utf8'), 'Dados.lua', 0);
+  const folga = Number(carregar('return SER(CompraForeverDados.rotas.folga or 0)', 'R20', 0));
   const regs = JSON.parse(carregar(`
     local cred = CompraForeverDados.rotas.credito ~= false
+    local folga = CompraForeverDados.rotas.folga or 0
     local slugs = {}
     for k in pairs(CompraForeverDados.rotas.profs) do slugs[#slugs + 1] = k end
     table.sort(slugs)
@@ -800,9 +802,9 @@ caso('R20 rotaFaltam do Lua = crafts do JS em todo passo das rotas reais', (e) =
       local rota = CompraForeverDados.rotas.profs[slug]
       for i, trecho in ipairs(rota.trechos) do
         for j, passo in ipairs(trecho.passos) do
-          local lua = NS.rotaFaltam(rota, trecho, passo, passo.de, cred)
+          local n, m = NS.rotaFaltam(rota, trecho, passo, passo.de, cred, nil, folga)
           out[#out + 1] = { slug = slug, i = i, j = j, magia = passo.magia, de = passo.de, ate = passo.ate,
-            js = passo.crafts, ok = lua ~= nil, lua = lua }
+            js = passo.crafts, jsm = passo.media or passo.crafts, ok = n ~= nil, lua = n, lm = m }
         end
       end
     end
@@ -811,12 +813,125 @@ caso('R20 rotaFaltam do Lua = crafts do JS em todo passo das rotas reais', (e) =
   let k = 0;
   for (const r of regs) {
     const lu = r.ok ? r.lua : null;
-    if (lu === r.js) continue;
+    const lm = r.ok ? r.lm : null;
+    if (lu === r.js && lm === r.jsm) continue;
     k++;
-    if (k <= 20) console.log(`R20 ${r.slug} trecho ${r.i} passo ${r.j} magia ${r.magia} ${r.de}-${r.ate}: lua ${lu ?? 'nil'} js ${r.js}`);
+    if (k <= 20) console.log(`R20 ${r.slug} trecho ${r.i} passo ${r.j} magia ${r.magia} ${r.de}-${r.ate}: lua ${lu ?? 'nil'} (media ${lm ?? 'nil'}) js ${r.js} (media ${r.jsm})`);
   }
-  console.log(`# R20: ${regs.length} passos, ${k} divergencias`);
-  if (k) e(`${k} divergencia(s) entre rotaFaltam (Lua) e crafts (JS); ver as linhas R20 acima`);
+  console.log(`# R20: ${regs.length} passos, ${k} divergencias, folga ${folga}`);
+  if (k) e(`${k} passo(s) com divergencia entre rotaFaltam (Lua) e crafts/media (JS); ver as linhas R20 acima`);
+});
+
+// ---------- R21 folga: ns.rotaFaltam (Lua) x casos de ouro (ferramentas\pregao\testes\casos-folga.json) ----------
+// Cada caso vira uma rota de um passo: a receita 1 e a do passo, e cada intermediario e um reagente de fonte F (num
+// unidades por craft, receita inicial que faz den). O Lua tem de dar a media e o n de cada nivel (secao 18.1).
+caso('R21 rotaFaltam com folga = casos de ouro em todo nivel', (e) => {
+  const arqCasos = join(modder, 'ferramentas', 'pregao', 'testes', 'casos-folga.json');
+  const ouro = JSON.parse(readFileSync(arqCasos, 'utf8'));
+  const entradas = ouro.casos.map((c) => {
+    const receitas = { 1: { amarela: c.principal.amarela, cinza: c.principal.cinza, pontos: c.principal.pontos, reagentes: [] } };
+    const fontes = {};
+    (c.inter ?? []).forEach((f, i) => {
+      receitas[1].reagentes.push([101 + i, f.num]);
+      receitas[11 + i] = { amarela: f.amarela, cinza: f.cinza, pontos: f.pontos, qtd: f.den, origem: 'inicial', reagentes: [] };
+      fontes[101 + i] = { f: 'F', magia: 11 + i };
+    });
+    return { id: c.id, rota: { receitas }, trecho: { fontes }, passo: { magia: 1, de: c.de, ate: c.ate }, s: c.s ?? c.de, credito: c.credito !== false, corte: c.corte ?? null };
+  });
+  const niveis = [0, ...ouro.niveis];
+  const regs = JSON.parse(carregar(`
+    local casos = ${lit(entradas)}
+    local niveis = ${lit(niveis)}
+    local out = {}
+    for i, c in ipairs(casos) do
+      local linha = {}
+      for j, f in ipairs(niveis) do
+        local n, m = NS.rotaFaltam(c.rota, c.trecho, c.passo, c.s, c.credito, c.corte, f)
+        linha[j] = { ok = n ~= nil, n = n, m = m }
+      end
+      out[i] = linha
+    end
+    return SER(out)`, 'R21', 0));
+  let k = 0, conferidos = 0;
+  ouro.casos.forEach((c, i) => {
+    niveis.forEach((f, j) => {
+      const r = regs[i][j];
+      conferidos++;
+      if (c.esperado.quebrado) {
+        if (r.ok) { k++; e(`${c.id} folga ${f}: passo quebrado devolveu ${r.n}`); }
+        return;
+      }
+      const n = f === 0 ? c.esperado.media : c.esperado.niveis[String(f)].n;
+      if (!r.ok || r.n !== n || r.m !== c.esperado.media) {
+        k++;
+        if (k <= 20) e(`${c.id} folga ${f}: lua n ${r.ok ? r.n : 'nil'} media ${r.ok ? r.m : 'nil'}, ouro n ${n} media ${c.esperado.media}`);
+      }
+    });
+  });
+  console.log(`# R21: ${ouro.casos.length} casos, ${conferidos} contas, ${k} divergencias`);
+});
+
+// ---------- R22 folga e teto do rank no plano (secao 18) ----------
+caso('R22 plano com folga, e teto do rank dentro do passo atual', (e) => {
+  // sem e.folga: o plano de sempre (n igual a media, rota.folga 0, nenhum teto sem max dentro do passo)
+  const a = fixEng(); a.pericia = 60; a.max = 150; a.nivel = 60;
+  const pa = planejar(a).plano;
+  if (pa.rota.folga !== 0) e(`sem folga: rota.folga ${pa.rota.folga}`);
+  if (pa.rota.passos.some((p) => p.n !== p.media)) e('sem folga: algum passo com n diferente da media');
+  if (pa.rota.atual.media !== pa.rota.atual.faltam) e('sem folga: atual.media diferente de atual.faltam');
+  if (pa.rota.atual.teto !== undefined || pa.rota.atual.faltamTeto !== undefined) e(`max 150 fora do passo: teto ${pa.rota.atual.teto}`);
+  // nivel fora da tabela vale 0
+  const z = fixEng(); z.pericia = 60; z.max = 150; z.nivel = 60; z.folga = 97;
+  const pz = planejar(z).plano;
+  if (pz.rota.folga !== 0 || JSON.stringify(pz.rota.passos) !== JSON.stringify(pa.rota.passos)) e('folga 97 devia valer 0');
+  // folga 99: media igual a de antes (conta JS independente), n >= media, n igual ao rotaFaltam com a folga
+  const b = fixEng(); b.pericia = 60; b.max = 150; b.nivel = 60; b.folga = 99;
+  const pb = planejar(b).plano;
+  if (pb.rota.folga !== 99) e(`rota.folga ${pb.rota.folga}`);
+  let maior = 0;
+  pb.rota.passos.forEach((p, i) => {
+    const antes = pa.rota.passos[i];
+    if (p.media !== antes.n) e(`passo ${p.de}-${p.ate}: media ${p.media}, antes ${antes.n}`);
+    if (p.n < p.media) e(`passo ${p.de}-${p.ate}: n ${p.n} abaixo da media ${p.media}`);
+    if (p.n > p.media) maior++;
+  });
+  if (!maior) e('folga 99 nao aumentou nenhum passo');
+  const at = pb.rota.atual;
+  const passoAtual = b.rota.trechos[0].passos.find((p) => p.magia === at.magia);
+  const lua = avaliar(b, `{ NS.rotaFaltam(ent.rota, ent.rota.trechos[1], ent.rota.trechos[1].passos[${b.rota.trechos[0].passos.indexOf(passoAtual) + 1}], 60, true, 150, 99) }`);
+  if (at.faltam !== lua[0] || at.media !== lua[1]) e(`atual ${at.faltam}/${at.media}, rotaFaltam ${lua[0]}/${lua[1]}`);
+  if (pb.totais.gasto < pa.totais.gasto) e(`gasto com folga ${pb.totais.gasto} menor que sem ${pa.totais.gasto}`);
+  // maximo do rank treinado dentro do passo atual (o caso de 18/12 era o 75/75 no meio do passo 70-90): nesta fixture
+  // nenhum passo cruza o 75, entao o maximo e posto no meio de um passo que da ponto incerto
+  const cruza = fixEng().rota.trechos[0].passos.find((p) => p.ate - p.de >= 8 && pb.rota.passos.some((q) => q.magia === p.magia && q.n > q.media));
+  if (!cruza) { e('fixture: nenhum passo longo com folga'); return; }
+  const s0 = cruza.de + 1, TETO = cruza.de + 5;
+  const c = fixEng(); c.pericia = s0; c.max = TETO; c.nivel = 60; c.folga = 99;
+  const pc = planejar(c).plano;
+  const ac = pc.rota.atual;
+  if (ac.magia !== cruza.magia || !(ac.ate > TETO)) e(`o passo atual devia ser o que cruza o maximo (${ac.de}-${ac.ate})`);
+  if (ac.teto !== TETO) e(`teto ${ac.teto}`);
+  const iPasso = c.rota.trechos[0].passos.findIndex((p) => p.magia === ac.magia) + 1;
+  const ateTeto = avaliar(c, `{ NS.rotaFaltam(ent.rota, ent.rota.trechos[1], ent.rota.trechos[1].passos[${iPasso}], ${s0}, true, ${TETO}, 99) }`);
+  if (ac.faltamTeto !== ateTeto[0]) e(`faltamTeto ${ac.faltamTeto}, conta ${ateTeto[0]}`);
+  if (!(ac.faltamTeto > 0 && ac.faltamTeto < ac.faltam)) e(`faltamTeto ${ac.faltamTeto} fora de (0, ${ac.faltam})`);
+  // a compra nao muda com o teto: os passos sao os mesmos de quem ja treinou o rank (max 150)
+  const c2 = fixEng(); c2.pericia = s0; c2.max = 150; c2.nivel = 60; c2.folga = 99;
+  const pc2 = planejar(c2).plano;
+  if (JSON.stringify(pc.rota.passos) !== JSON.stringify(pc2.rota.passos)) e('o teto do rank mudou os crafts dos passos');
+  if (pc2.rota.atual.teto !== undefined) e('max 150: teto devia ser nil');
+  // sem max conhecido, ou com a pericia ja no max, nao ha teto no passo
+  const d = fixEng(); d.pericia = s0; d.max = null; d.nivel = 60; d.folga = 99;
+  if (planejar(d).plano.rota.atual.teto !== undefined) e('sem max: teto devia ser nil');
+  const f = fixEng(); f.pericia = 75; f.max = 75; f.nivel = 60; f.folga = 99; // no maximo do Apprentice
+  const pf = planejar(f).plano;
+  if (pf.rota.atual && pf.rota.atual.teto !== undefined) e('pericia no max: teto devia ser nil');
+  if (pf.rota.proximo !== 'trainer') e(`pericia no max: proximo ${pf.rota.proximo}`);
+  // dinheiro curto: com a folga, o mesmo dinheiro nao chega mais longe
+  const g0 = fixEng(); g0.pericia = 1; g0.max = 150; g0.nivel = 60; g0.dinheiro = Math.floor(pa.totais.gasto / 3);
+  const g1 = { ...fixEng(), pericia: 1, max: 150, nivel: 60, dinheiro: g0.dinheiro, folga: 99 };
+  const c0 = planejar(g0).plano.rota.chega, c1 = planejar(g1).plano.rota.chega;
+  if (c1 > c0) e(`dinheiro curto: chega ${c1} com folga, ${c0} sem`);
 });
 
 let erros = 0;

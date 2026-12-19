@@ -125,6 +125,20 @@ const agora = 2000;
   igual('A1 liquido = venda - compra', a.bal.totais.liquidoVendedor, a.bal.totais.vendaVendedor - a.bal.totais.custoTotal);
 }
 
+// ---------- A2: folga de compra (secao 10.14) ----------
+{
+  const base = { de: 1, ate: 40, agora, tempo: 0 };
+  const sem = avaliarProfissao(receitas, precos, base);
+  const zero = avaliarProfissao(receitas, precos, { ...base, folga: 0 });
+  igual('A2 sem folga = folga 0', JSON.stringify([sem.rota, sem.bal.totais]), JSON.stringify([zero.rota, zero.bal.totais]));
+  igual('A2 sem folga: crafts = ceil da media (como antes)', sem.rota.passos.every((p) => p.crafts === Math.ceil(p.esperado - 1e-9)), true);
+  const com = avaliarProfissao(receitas, precos, { ...base, folga: 99 });
+  igual('A2 folga 99: crafts >= media em todo passo', com.rota.passos.every((p) => p.crafts >= p.media && p.media === Math.ceil(p.esperado - 1e-9)), true);
+  igual('A2 folga 99: algum passo com crafts > media', com.rota.passos.some((p) => p.crafts > p.media), true);
+  igual('A2 a media da folga = os crafts sem folga (mesma rota)', [com.rota.passos.map((p) => [p.magia, p.media]), com.rota.chegou], [sem.rota.passos.map((p) => [p.magia, p.crafts]), sem.rota.chegou]);
+  igual('A2 materiais crescem com a folga', com.bal.totais.materiais >= sem.bal.totais.materiais, true);
+}
+
 // ---------- N1: leitor do Naowh ----------
 {
   const t = lerTabelaLua('{ [7] = { skillSpell = 1, recipes = { { spell = 5, skill = 10, source = "trainer", cost = 25, vendors = { { 1, "Npc", "AH", 1, 2.5, 3 } } }, -- nota\n { spell = 6, yellow = 1 } }, ranks = { { cap = 150, skill = 50, cost = 500, name = "J" } } } }').valor;
@@ -246,6 +260,31 @@ const rotaB = (passos) => ({ de: passos[0].de, ate: passos[passos.length - 1].at
   // Ganho zero (passo alem do cinza): o passo fica como estava.
   const quebrada = mk(35, 45, 7);
   igual('C2 ganho zero mantem o passo', creditarIntermediarios(rec, quebrada, custos).passos[0].crafts, 7);
+  // Secao 10.15: o credito so vale se o balanco do trecho fabrica o intermediario (f 'F' no fontes).
+  const { linhas } = calcular(rec, pr, { pericia: 10, agora });
+  const fabricadosDe = (bal) => new Set(Object.keys(bal.fontes).filter((k) => bal.fontes[k].f === 'F'));
+  const passo = (magia, nome, de, ate, crafts) => ({ magia, nome, de, ate, crafts, padrao: { situacao: 'conhecida', preco: 0 } });
+  const rotaDe = (passos) => ({ de: passos[0].de, ate: passos[passos.length - 1].ate, chegou: passos[passos.length - 1].ate, parou: null, passos, totais: { crafts: passos.reduce((t, x) => t + x.crafts, 0) } });
+  const semCrafts = Math.ceil(semC - 1e-9);
+  const comCrafts = Math.ceil(comC - 1e-9);
+  // (a) o Po vem todo da sobra de um passo anterior (o passo 302 rende ~32 Po, a Bombinha pede ~22): sem credito no passo, e o Po nao sai com F.
+  const rotaA = rotaDe([passo(302, 'Po', 10, 30, 200), passo(301, 'Bombinha', 10, 30, semCrafts)]);
+  const cA0 = creditarIntermediarios(rec, rotaA, custos);
+  const bA0 = balanco(rec, pr, cA0, linhas, { agora, custos });
+  igual('C2 (a) o credito do modelo cobra o passo', cA0.passos[1].crafts, comCrafts);
+  igual('C2 (a) o balanco nao fabrica o Po', [bA0.fontes[40]?.f ?? null, bA0.totais.craftsExtra], [null, 0]);
+  const cA1 = creditarIntermediarios(rec, rotaA, custos, { fabricados: fabricadosDe(bA0) });
+  igual('C2 (a) sem fabricar, sem credito', cA1.passos[1].crafts, semCrafts);
+  // (b) o Po e fabricado de verdade: o credito fica e o Po sai com F.
+  const rotaBb = rotaDe([passo(301, 'Bombinha', 10, 30, semCrafts)]);
+  const cB0 = creditarIntermediarios(rec, rotaBb, custos);
+  const bB0 = balanco(rec, pr, cB0, linhas, { agora, custos });
+  igual('C2 (b) o balanco fabrica o Po', bB0.fontes[40]?.f, 'F');
+  const cB1 = creditarIntermediarios(rec, rotaBb, custos, { fabricados: fabricadosDe(bB0) });
+  igual('C2 (b) com F o credito continua', [cB1.passos[0].crafts, cB1.passos[0].crafts < semCrafts], [comCrafts, true]);
+  // (c) sem opcoes.fabricados, igual a antes (aceita ids numericos no Set).
+  igual('C2 (c) sem a opcao e igual', JSON.stringify(creditarIntermediarios(rec, rotaA, custos, { folga: 0 })), JSON.stringify(cA0));
+  igual('C2 (c) Set com o Po da o mesmo que sem a opcao', JSON.stringify(creditarIntermediarios(rec, rotaA, custos, { fabricados: new Set([40]) })), JSON.stringify(cA0));
 }
 
 // ---------- X1: exportacao da rota para o CompraForever ----------
@@ -266,9 +305,9 @@ const rotaB = (passos) => ({ de: passos[0].de, ate: passos[passos.length - 1].at
   igual('X1 receita inicial', [prof.receitas[202].origem, prof.receitas[202].treino, prof.receitas[202].reagentes], ['inicial', null, [[30, 2]]]);
   const t = prof.trechos[0];
   igual('X1 trecho', [Object.keys(t), t.de, t.ate, t.chegou], [['de', 'ate', 'chegou', 'passos', 'fontes', 'totais'], 130, 140, 140]);
-  igual('X1 passos seguidos', [t.passos, t.passos[0].ate === t.passos[1].de], [[{ magia: 202, de: 130, ate: 135, crafts: 5 }, { magia: 202, de: 135, ate: 140, crafts: 5 }], true]);
+  igual('X1 passos seguidos', [t.passos, t.passos[0].ate === t.passos[1].de], [[{ magia: 202, de: 130, ate: 135, crafts: 5, media: 5 }, { magia: 202, de: 135, ate: 140, crafts: 5, media: 5 }], true]);
   igual('X1 letras das fontes', Object.fromEntries(Object.entries(t.fontes).map(([k, f]) => [k, f.f])), { 1: 'L', 5: 'V', 30: 'F' });
-  igual('X1 totais', t.totais, { custo: bal.totais.custoTotal, crafts: 10, craftsExtra: 20 });
+  igual('X1 totais', t.totais, { custo: bal.totais.custoTotal, crafts: 10, craftsMedia: 10, craftsExtra: 20 });
   igual('X1 itens citados', Object.keys(itens), ['1', '5', '30', '31']);
   igual('X1 item', itens[5], { nome: 'Pinca', vende: 10, pilha: 1, vinculo: 0 });
   const segs = avaliarTrechos(receitas, precos, { de: 1, ate: 40, marcos: [20, 99], agora, tempo: 0, faixas: false });
@@ -276,5 +315,5 @@ const rotaB = (passos) => ({ de: passos[0].de, ate: passos[passos.length - 1].at
 }
 
 for (const e of erros) console.log('ERRO', e);
-console.log(`casos=13 campos=${campos} erros=${erros.length}`);
+console.log(`casos=14 campos=${campos} erros=${erros.length}`);
 process.exit(erros.length ? 1 : 0);

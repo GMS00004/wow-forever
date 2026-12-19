@@ -32,13 +32,17 @@ igual('A11 Full outro depois de desistir: tenta', decidir({ full: { em: full.em 
 igual('A12 forcar sem Full', decidir({ full: null, fonte: { em: agora }, estado: {}, agora, forcar: true }), { rodar: true, motivo: 'forcado' });
 
 // argsDaRota
-igual('B1 rota ate 250', argsDaRota({ ate: 250, marcos: [150, 225], credito: true, treinoAte: null }), ['--ate', '250', '--marcos', '150,225']);
-igual('B2 padrao sem rota', argsDaRota(null), ['--ate', '225', '--marcos', '150']);
-igual('B4 especializacao', argsDaRota({ ate: 300, marcos: [150, 225, 250], credito: true, treinoAte: null, especializacao: [10660] }), ['--ate', '300', '--marcos', '150,225,250', '--especializacao', '10660']);
-igual('B5 sem especializacao', argsDaRota({ ate: 300, marcos: [150, 225, 250], credito: true, treinoAte: null, especializacao: [] }), ['--ate', '300', '--marcos', '150,225,250']);
-igual('B6 sem receita', argsDaRota({ ate: 300, marcos: [150], credito: true, treinoAte: null, especializacao: [10660], semReceita: [6617] }), ['--ate', '300', '--marcos', '150', '--especializacao', '10660', '--sem-receita', '6617']);
-igual('B7 lista vazia de sem receita', argsDaRota({ ate: 300, marcos: [150], credito: true, treinoAte: null, semReceita: [] }), ['--ate', '300', '--marcos', '150']);
-igual('B3 treino e sem credito', argsDaRota({ ate: 225, marcos: [150], credito: false, treinoAte: 200 }), ['--ate', '225', '--marcos', '150', '--treino-ate', '200', '--sem-credito']);
+igual('B1 rota ate 250', argsDaRota({ ate: 250, marcos: [150, 225], credito: true, treinoAte: null }), ['--ate', '250', '--marcos', '150,225', '--folga', '99']);
+igual('B2 padrao sem rota', argsDaRota(null), ['--ate', '225', '--marcos', '150', '--folga', '99']);
+igual('B4 especializacao', argsDaRota({ ate: 300, marcos: [150, 225, 250], credito: true, treinoAte: null, especializacao: [10660] }), ['--ate', '300', '--marcos', '150,225,250', '--especializacao', '10660', '--folga', '99']);
+igual('B5 sem especializacao', argsDaRota({ ate: 300, marcos: [150, 225, 250], credito: true, treinoAte: null, especializacao: [] }), ['--ate', '300', '--marcos', '150,225,250', '--folga', '99']);
+igual('B6 sem receita', argsDaRota({ ate: 300, marcos: [150], credito: true, treinoAte: null, especializacao: [10660], semReceita: [6617] }), ['--ate', '300', '--marcos', '150', '--especializacao', '10660', '--sem-receita', '6617', '--folga', '99']);
+igual('B7 lista vazia de sem receita', argsDaRota({ ate: 300, marcos: [150], credito: true, treinoAte: null, semReceita: [] }), ['--ate', '300', '--marcos', '150', '--folga', '99']);
+igual('B3 treino e sem credito', argsDaRota({ ate: 225, marcos: [150], credito: false, treinoAte: 200 }), ['--ate', '225', '--marcos', '150', '--treino-ate', '200', '--sem-credito', '--folga', '99']);
+
+igual('B8 folga 90 no recalculo', argsDaRota({ ate: 225, marcos: [150], credito: true, treinoAte: null, folga: 90 }), ['--ate', '225', '--marcos', '150', '--folga', '90']);
+igual('B9 folga 0 no recalculo', argsDaRota({ ate: 225, marcos: [150], folga: 0 }), ['--ate', '225', '--marcos', '150', '--folga', '0']);
+igual('B10 sem o campo: 99', argsDaRota({ ate: 225, marcos: [150] }), ['--ate', '225', '--marcos', '150', '--folga', '99']);
 
 // linhasTrecho e tabelaMateriais (a rota do LW 225-250 de 2026-11-28, 04h44)
 const itens = { 4304: { nome: 'Thick Leather' }, 4291: { nome: 'Silken Thread' }, 2320: { nome: 'Coarse Thread' }, 4233: { nome: 'Cured Medium Hide' } };
@@ -60,6 +64,10 @@ conferir('C7 passos com o nome', md.includes('Passos: Nightscape Pants 225-243 (
 conferir('C8 linha do Thick Leather', md.includes('| Thick Leather | 588 | leilao | 5s 63c | 6s 19c | 33g 07s 84c |'), md);
 conferir('C9 total sem o fabricado', md.includes('| Total | | | | | 41g 54s 84c |'), md);
 conferir('C10 fonte na primeira linha', md.startsWith('Precos: Full do CompraForever de '), md.split('\n')[0]);
+
+const mdFolga = tabelaMateriais({ ...rotas, folga: 99 }, { prof: 'leatherworking', de: 225 });
+conferir('C11 folga 99 diz o nivel na primeira linha', mdFolga.startsWith('Compra com folga de 99%'), mdFolga.split('\n')[0]);
+conferir('C12 sem folga ou folga 0: sem a linha', !md.includes('folga') && !tabelaMateriais({ ...rotas, folga: 0 }).includes('folga'));
 
 console.log(`testar-rota-auto: casos=${casos} erros=${erros}`);
 process.exitCode = erros > 0 ? 1 : 0;

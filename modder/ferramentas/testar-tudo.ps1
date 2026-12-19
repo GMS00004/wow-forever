@@ -120,8 +120,11 @@ if ($So -ne 'powershell') {
         (New-Checagem 'pregao-legado' $Pregao @('testes\testar-legado.mjs')),
         (New-Checagem 'pregao-rota-auto' $Pregao @('testes\testar-rota-auto.mjs')),
         (New-Checagem 'pregao-confianca' $Pregao @('testes\testar-confianca.mjs')),
+        (New-Checagem 'pregao-folga' $Pregao @('testes\testar-folga.mjs')),
+        (New-Checagem 'pregao-casos-folga' $Pregao @('testes\gerar-casos-folga.mjs')),
         (New-Checagem 'dados-pregao' $Guia @('pregao\checar-dados-pregao.mjs') 'dados:precos.json'),
         (New-Checagem 'rota-compra' $Modder @('ferramentas\compra\testar-rota.mjs') 'dados:receitas-engineering.json'),
+        (New-Checagem 'pregao-rotas-folga' $Pregao @('testes\conferir-rotas.mjs') 'dados:rotas.json'),
         (New-Checagem 'pregao-coletor' $Pregao @('testes\testar-coletor.mjs') 'dados:publico\index.txt'),
         (New-Checagem 'pregao-precos' $Pregao @('testes\checar-precos.mjs') 'dados:precos.json'),
         (New-Checagem 'pregao-receitas' $Pregao @('testes\checar-receitas.mjs') 'dados:receitas-lw.json')

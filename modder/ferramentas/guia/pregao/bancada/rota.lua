@@ -597,6 +597,18 @@ end
 -- inicio.dados
 -- ---------------------------------------------------------------------------
 function B.aposCarregar(ini)
+  -- folga da compra (CONTRATO 18): os cenarios antigos rodam com folga 0; inicio.folga = "padrao" deixa o padrao do addon
+  -- e inicio.folga = <numero> poe esse numero. Vale tambem depois de cada reload.
+  local fg = type(ini) == "table" and ini.folga or nil
+  -- so no CompraForever: a bancada tambem roda o PregaoForever, que nao tem esse campo
+  if fg ~= "padrao" and B.svPrimeira() == "CompraForeverDB" then
+    -- roda antes do ADDON_LOADED: o addon so completa os campos que faltam (nil), entao o campo posto aqui vale
+    local nome = B.svPrimeira()
+    local db = rawget(_G, nome)
+    if type(db) ~= "table" then db = {}; rawset(_G, nome, db) end
+    if type(db.config) ~= "table" then db.config = {} end
+    db.config.folga = (type(fg) == "number") and fg or 0
+  end
   if type(ini) ~= "table" or type(ini.dados) ~= "table" then return end
   local atual = rawget(_G, "CompraForeverDados")
   if type(atual) ~= "table" then atual = {}; rawset(_G, "CompraForeverDados", atual) end

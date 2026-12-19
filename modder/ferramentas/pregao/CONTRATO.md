@@ -959,6 +959,92 @@ limitado (fontes em `comum\referencia\profissoes-forever.md`). Por 5 pontos e 2s
   a rota das 00h56, que já não usava a Rage Potion); entra na conta no próximo Full. Com a foto das 14h32, a Alchemy do
   1 ao 150 passou de 1g 47s 71c para 1g 49s 91c, com a Lesser Discolored Healing Potion no 85-90.
 
+### 10.14 Folga de compra (2026-12-19)
+
+Pedido do dono na noite de 18 para 19/12, com a Alchemy do Rurik parada duas vezes por falta de material (no 78 e no
+129): "Eu quero que ainda seja mais liberal com o número de materiais que eu compro, porque, se sobrar alguma coisa, eu
+só vendo no auction house. Eu perco 5%, só." A compra pela média (`ceil(soma de 1/ganho)`) basta em 58% a 96% das vezes
+por passo, e a rota de Alchemy do 1 ao 150 inteira fechava em 62% (investigação em
+`estado\2026-12-19-investigacao-calculo-rotas.md`, na pasta do jogador). A folga troca a média por um número de crafts
+que cobre o passo num nível escolhido. A regra de escolha da receita de cada faixa não muda (seção 6.6), mas a rota pode
+mudar: comprar mais sobe o preço médio no livro de ofertas, e a volta seguinte do `avaliarProfissao` pode escolher outra
+receita (na fumaça de 19/12, com folga 99, Engineering, Leatherworking e Tailoring trocaram de receita em algum trecho).
+
+**Nível.** `folga` é um número em por cento, de uma lista fechada: `0` (desligada: a média, como antes), `90`, `95`,
+`99` (padrão) e `99.9`. Na linha de comando, `--folga 0.99` e `--folga 99` valem o mesmo (valor até 1 é fração); o
+`rotas.json` e o `Dados.lua` gravam sempre em por cento. Nível fora da lista é erro. O `z` de cada nível é constante
+escrita no código, igual nos dois lados: 90 → 1.2815515655446004, 95 → 1.6448536269514722, 99 → 2.3263478740408408,
+99.9 → 3.090232306167813 (chave `floor(folga * 10 + 0.5)`: 900, 950, 990, 999).
+
+**Conta.** Um pacote é 1 craft da receita do passo mais os intermediários que ele pede (seção 10.10, item 4). Em cada
+perícia `x` do passo, cada componente `i` do pacote tem `k` (crafts por pacote; 1 na principal), `c` (chance de
+ponto em `x`) e `p` (pontos por acerto). Os três momentos dos pontos de um pacote:
+
+    g = soma de k * c * p                          (o ganho de sempre)
+    v = soma de k * c * (1 - c) * p^2
+    w = soma de k * c * (1 - c) * (1 - 2c) * p^3
+
+Somas ao longo das perícias do passo (de `max(s, de)` a `ate - 1`):
+
+    mu = soma de 1 / g
+    V  = soma de v / g^3
+    K  = soma de 3 * v^2 / g^5 - w / g^4
+
+    media = ceil(mu - 1e-9)
+    Q(mu, V, K) = mu + z * sqrt(V) + ((z^2 - 1) / 6) * (K / V)      se V > 1e-12; senão mu
+    t = Q(mu, V, K)
+    se a principal dá ponto em toda perícia do passo: t = min(t, Q(mu0, V0, K0))
+    crafts = max(media, ceil(t - 1e-9))
+
+`mu0`, `V0` e `K0` são as mesmas somas só com a principal (sem os intermediários): o crédito só ajuda, então o
+número sem crédito é teto do número com crédito, e um passo com a principal laranja nunca pede mais crafts que pontos.
+`ganho <= 0` em alguma perícia quebra o passo, como antes. Com `folga = 0`, `crafts = media`. É a aproximação de
+Cornish-Fisher do quantil de uma soma (média, desvio e assimetria), escolhida por ser a mesma aritmética em JavaScript e
+em Lua; a normal pura (sem o termo do `K`) ficou abaixo do nível em 31 dos 127 passos.
+
+**Juiz e casos de ouro.** `testes\gerar-casos-folga.mjs` é uma terceira implementação, que não importa nada do
+`rota.mjs`, do `legado.mjs` nem do addon: a fórmula acima escrita de novo e o juiz, que é a conta exata do modelo de
+pacote por programação dinâmica (em cada pacote, na perícia do começo dele, cada componente é uma série de tentativas
+independentes; a parte fracionária de `k` vira uma tentativa com chance `frac(k) * c`). `--gerar` regrava o
+`testes\casos-folga.json` (18 casos sintéticos de borda e os passos do `dados\pregao\rotas.json`, um em cada quatro
+também a partir do meio); sem argumento, refaz tudo pelas entradas gravadas e confere: o esperado gravado bate; `crafts`
+nunca abaixo da média nem do nível anterior; a cobertura do juiz fica no máximo meio ponto abaixo do nível; e a conta
+não cresce quando a perícia sobe dentro do passo. Em 2026-12-19, 180 casos e 0 erros: no nível 99 a pior cobertura é
+99,07% e a fórmula pede 112 crafts a mais que o mínimo exato em 5140 (cerca de 0,6 por passo); descontar meio craft
+antes do `ceil` foi medido e descartado (pior cobertura 98,95%). Cada caso traz `de`, `ate`, `s` e `corte`
+opcionais, `principal { amarela, cinza, pontos }`, `inter [{ num, den, amarela, cinza, pontos }]` (`k = num / den`,
+já multiplicado pelos níveis de cima), `credito` e `esperado { media, coberturaMedia, niveis { "<folga>": { n, exato,
+cobertura } } }` ou `{ quebrado: true }`. A ferramenta e o addon têm de dar exatamente o `media` e o `n` de cada caso
+(`testes\testar-folga.mjs` e o R21 do `ferramentas\compra\testar-rota.mjs`); o R20 segue comparando os dois lados nos
+passos da rota de agora. `testes\conferir-rotas.mjs [<rotas.json>]` faz a mesma comparação sem o addon: refaz, pela
+referência e pela regra de pacote do addon, o `crafts` e o `media` de cada passo de um `rotas.json` e acusa o que não bate.
+
+**Na ferramenta.** `folga.mjs` (novo) guarda a lista de níveis, o `z`, a leitura do `--folga` e a conta
+(`craftsComFolga(pontos, folga)`, com `pontos` = uma lista de pacotes, um por perícia, a principal primeiro). Usam-na o
+`creditarIntermediarios` do `legado.mjs` e o `escolherRota` do `rota.mjs`. Nas funções exportadas o parâmetro `folga`
+vale 0 quando não vem (os testes e o `rota.mjs` do J não mudam); a linha de comando do `legado.mjs` usa 99 quando não
+vem `--folga`. O passo passa a levar `crafts` (com a folga; é o que a lista de compras e o balanço usam), `media` e
+`esperado` (o `mu`). O `rotas.json` grava `folga` na raiz e `media` em cada passo, e `totais` ganha `craftsMedia`; o
+`rota-auto.mjs` repete `--folga` no recálculo (sem o campo, 99). O relatório diz o nível, mostra em cada passo os
+crafts comprados e a média, e traz o custo da folga: a diferença de material entre o balanço com a folga e o balanço
+da mesma rota pela média.
+
+### 10.15 Crédito só do intermediário que o trecho fabrica (2026-12-19)
+
+Achado na linha de base da folga: no passo 163-170 da Alchemy (Elixir of Fire Power, que pede 2 Fire Oil) a ferramenta
+dava 7 crafts e o addon 8, e o R20 falhava. A ferramenta dava o crédito pelo modelo de custo (`custos.fonte(id).letra
+=== 'F'`), mas o balanço dela tira o Fire Oil da sobra do passo anterior (21 crafts de Fire Oil no 150-163) e não
+fabrica nenhum no passo: `craftsExtra` do trecho é 0 e o `fontes` exportado não tem o item. Sem o crédito a soma dá
+7,27, que arredonda para 8, o número do addon. É a mesma divergência da Engineering 90-92 de 2026-11-28, que tinha
+ficado sem causa.
+
+Regra: o crédito de um intermediário só vale se o balanço do trecho o fabrica, isto é, se o item sai com `f: 'F'` no
+`fontes` do balanço (a mesma tabela que vai para o `rotas.json` e que o `rPacote` do addon lê). Como o balanço depende
+dos crafts e os crafts dependem do crédito, a conta roda em voltas: primeiro com o crédito do modelo de custo, depois
+só com os itens que o balanço fabricou, até o conjunto repetir (no máximo 4 voltas; se não repetir, vale a interseção
+dos conjuntos vistos). `creditarIntermediarios` ganha a opção `fabricados` (um `Set` de ids; sem ela, a regra antiga,
+para os testes). Caso novo no `testes\testar-legado.mjs` e o R20 volta a passar.
+
 ## 11. Casa de leilão e facção do jogador (2026-11-26)
 
 Até 2026-11-26 a casa era a constante `us-111` (a Aliança Normal do Guilherme) e o filtro de padrão de vendedor só
