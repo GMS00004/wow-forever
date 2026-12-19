@@ -14,6 +14,8 @@ return {
   }),
   passos = {
     { abrir_leilao = true },
+    -- o teto de preco so vale sem estacionar desde a 0.6.3 (secao 17.2: estacionado compra sem corte)
+    { chamar = function() CompraForeverDB.config.estacionar = false end },
     { clique = "CompraForeverScan" },
     { ate_ocioso = true },
     { chamar = function(b)

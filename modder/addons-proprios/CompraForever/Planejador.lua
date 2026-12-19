@@ -630,6 +630,10 @@ function ns.planejarRota(e)
   -- estacionado (secao 17): o dono crafta ao lado do treinador, com o vendedor ali; a bolsa so conta o que vem da AH e
   -- do correio (o do vendedor ele compra na hora, e o craftado que ninguem consome ele vende ali mesmo)
   local estacionar = e.estacionar == true
+  -- sem corte (secao 17.2, 0.6.3): estacionado, a compra nao para por teto de preco nem por item que o Scan nao trouxe
+  -- ("Eu nao quero ficar tendo estado de corte... Foda-se se o preco deles aumenta"); o que falta vai na cotacao
+  -- so depois de um Scan: sem ele as linhas seguem em "Scan at the AH" (I9: nenhuma busca sem tecla do dono)
+  local livre = estacionar and e.livre ~= false and e.temScan == true
   local dinheiro = rmax(e.dinheiro or 0, 0)
   local espacos = e.espacos or 0
   local credito = e.credito ~= false
@@ -758,6 +762,10 @@ function ns.planejarRota(e)
   end
   local limite = rmin(alvo, capNivel)
   info.limite = limite
+  -- nivel que libera passar do limite (o painel dizia "75 until lvl ?" antes do rank aparecer)
+  for i = 1, #ranks do
+    if ranks[i].cap > limite and (ranks[i].nivel or 0) > nivel then info.nivelLimite = ranks[i].nivel; break end
+  end
   local maxEf = e.max
   if not maxEf then
     for i = 1, #ranks do
@@ -859,9 +867,19 @@ function ns.planejarRota(e)
   local function comprarL(S, id, q, fonte)
     local l = esc[id] or RVAZIO
     local lim = RHUGE
-    if not S.ilim and fonte.teto then lim = rfloor(fonte.teto * (100 + tolerancia) / 100) end
+    local ref = (not S.ilim and fonte.teto) and rfloor(fonte.teto * (100 + tolerancia) / 100) or nil
+    if ref and not livre then lim = ref end
+    -- sem corte (17.3): so a alta anormal corta, o dobro do preco tipico (itens[id].alta, do historico publico) ou, sem
+    -- historico, o dobro do preco da rota
+    if livre and not S.ilim then
+      local it = itens[id]
+      local a = (it and it.alta) or (fonte.teto and fonte.teto * 2) or nil
+      if a then lim = a end
+    end
+    local acima = false
     if S.ilim then S.scan[id] = true end
     local r = escrita(S, id)
+    if livre and not S.ilim and lim ~= RHUGE then r.altaL = lim end
     local pos = r.pos or 1
     local resto = r.resto
     local comprou = false
@@ -873,7 +891,7 @@ function ns.planejarRota(e)
         pos = pos + 1
         resto = nil
       else
-        if p > lim then break end
+        if p > lim then acima = true; break end
         if st.inteiro then
           local c = p * qt
           S.gasto = S.gasto + c
@@ -903,7 +921,9 @@ function ns.planejarRota(e)
     r.resto = resto
     if comprou then
       if not r.passo then r.passo = ctxPasso.i end
-      if lim ~= RHUGE and lim > (r.tetoL or 0) then r.tetoL = lim end
+      -- sem corte, o teto da linha fica so como referencia da rota
+      local tl = (not livre and lim ~= RHUGE and lim) or ref
+      if tl and tl > (r.tetoL or 0) then r.tetoL = tl end
     end
     if q > 0 then
       if S.ilim then
@@ -913,6 +933,20 @@ function ns.planejarRota(e)
           pu = ult and ult.preco
         end
         S.gasto = S.gasto + (pu or 0) * q
+      elseif livre and acima then
+        falta(S, id, q, "alta", lim)
+      elseif livre and pilhaDe(id) > 1 then
+        -- sem corte: item que empilha e commodity; a cotacao soma os lotes mais baratos na hora, entao o resto entra na
+        -- linha pelo ultimo preco visto (ou o da rota) so como estimativa do gasto
+        local ult = l[#l]
+        local pu = (ult and ult.preco) or fonte.teto or 0
+        S.gasto = S.gasto + pu * q
+        r.qtd = (r.qtd or 0) + q
+        r.custo = (r.custo or 0) + pu * q
+        r.cotar = true
+        if pu > (r.pm or 0) then r.pm = pu end
+        if not r.passo then r.passo = ctxPasso.i end
+        if ref and ref > (r.tetoL or 0) then r.tetoL = ref end
       elseif #l == 0 then
         falta(S, id, q, "semPreco", nil)
       else
@@ -1282,9 +1316,12 @@ function ns.planejarRota(e)
         local st = l[pos]
         lotes[#lotes + 1] = { leilao = st.leilao, qtd = st.qtd - resto, preco = st.preco }
       end
+      -- sem corte: o item que empilha vai sempre na cotacao (a escada do Full marca tudo como inteiro)
+      if r.cotar then inteiro = false end
       plano.leilao[#plano.leilao + 1] = { id = id, nome = nomeItem(id), qtd = r.qtd, precoMax = r.pm or 0,
                                           custo = r.custo or 0, inteiro = inteiro, lotes = lotes,
-                                          passo = r.passo or 0, teto = r.tetoL or 0 }
+                                          passo = r.passo or 0, teto = r.tetoL or 0, livre = livre or nil,
+                                          alta = (livre and r.altaL) or nil }
     end
   end
   rsort(plano.leilao, function(a, b)
@@ -1306,6 +1343,7 @@ function ns.planejarRota(e)
     return a.id < b.id
   end)
   plano.totais.gasto = S.gasto
+  plano.livre = livre
   if #S.regs > 0 then plano.totais.espacos = calcPico(S) end
   if estacionar and plano.totais.espacos > espacos - 2 then
     info.bolsaCurta = { pede = plano.totais.espacos, livres = espacos }

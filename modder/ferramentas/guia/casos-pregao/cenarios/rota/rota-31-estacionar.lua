@@ -94,6 +94,7 @@ return {
       e3.credVenda = { [4358] = 7 }
       e3.bolsa[2840] = 0
       e3.escadas = {}
+      e3.temScan = false
       local p3 = b.ns.planejarRota(e3)
       b.igual(p3.rota.vender[4358], 7, "a sobra continua la")
       b.igual(#p3.crafts, 0, "sem Copper Bar e sem preco: nenhum craft")

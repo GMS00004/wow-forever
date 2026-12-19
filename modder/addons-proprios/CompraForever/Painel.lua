@@ -106,6 +106,7 @@ local function emRota()
 end
 
 local MOTIVOS_ROTA = { dinheiro = "money", espaco = "bags", preco = "price", semPreco = "no price", bloqueio = "blocked",
+                       alta = "price spike",
                        fim = "target", limite = "level cap" }
 local RED = "|cffff4040"
 
@@ -153,6 +154,8 @@ local function dicasRota(r, L, todas)
     if c.tipo == "preco" then
       u[#u + 1] = RED .. "SHORT " .. tostring(c.falta) .. " " .. tostring(c.nome) .. " > " .. ns.moeda(c.cap or 0)
         .. (auto and ": Full scan, /reload|r" or ": new estimate|r")
+    elseif c.tipo == "alta" then
+      u[#u + 1] = RED .. "SPIKE " .. tostring(c.nome) .. " above " .. ns.moeda(c.cap or 0) .. " (2x typical): stopped|r"
     elseif c.tipo == "bloqueio" then
       u[#u + 1] = RED .. "BLOCKED " .. tostring(c.nome) .. ": learn its recipe first|r"
     end
@@ -212,7 +215,7 @@ local function montarLinhasRota(soDicas)
   if r.estado ~= "feito" then
     local t = tostring(r.nome) .. " " .. tostring(r.pericia or "?") .. "/" .. tostring(r.max or "?") .. " -> " .. tostring(r.alvo)
     if r.limite and r.alvo and r.limite < r.alvo then
-      t = t .. " (" .. r.limite .. " until lvl " .. tostring(r.rank and r.rank.nivel or "?") .. ")"
+      t = t .. " (" .. r.limite .. " until lvl " .. tostring(r.rank and r.rank.nivel or r.nivelLimite or "?") .. ")"
     end
     L[#L + 1] = t
   end

@@ -194,9 +194,13 @@ vendedor ao lado do treinador, só o que o passo atual pede, e o que você craft
 mesmo, pelo Espaço no vendedor. Sem o material do vendedor, a janela da profissão mostra `Buy <item> at the vendor`.
 Desde a 0.6.2, estacionado, a bolsa não corta a compra: o que não cabe fica no correio, e você tira só o que o passo
 pede; o painel mostra `Keep it in the mail: needs <n> bag slots, <m> free`.
+Desde a 0.6.3, estacionado e depois de um Scan, a compra também não para por item que o Scan não trouxe, e desde a
+0.6.4 só para por preço numa alta anormal: quando um material passa do dobro do preço típico dele (a mediana dos
+anúncios de um dia normal nas últimas duas semanas). Aí o painel mostra `SPIKE <item> above <limite>` em vermelho. Quando o botão diz `Search <item>`, é um item que o Scan não
+trouxe; o Espaço busca uma vez e, no aperto seguinte, compra.
 `/compra park off` volta à conta antiga, em que o vendedor compra tudo de uma vez, a bolsa conta também o craftado e
-corta a compra.
-Com dinheiro sobrando, `/compra tolerance 1000` deixa o teto de preço tão alto que na prática ele não corta a compra.
+corta a compra, e o teto de preço volta a valer (com ele, `/compra tolerance 1000` deixa o teto tão alto que na prática
+não corta).
 
 Uma tecla para tudo (desde a 0.5.3): a tecla do `/compra key` (a do Guilherme é o Espaço) aperta o botão grande na AH,
 no vendedor e na janela da profissão do modo, e fica solta no resto do tempo (fora dessas janelas o Espaço volta a

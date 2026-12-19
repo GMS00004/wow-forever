@@ -117,9 +117,24 @@ const fonteRotaLua = (f) => {
   soConhecidos(f, FONTE_ROTA, 'fonte.');
   return tabela([campo('tipo', f.tipo), campo('em', f.em), campo('n', f.n)]);
 };
+// Alta anormal (contrato do CompraForever, secao 17.3, pedido do dono em 2026-12-18: "So quero que pare se o preco de
+// algum material esteja sofrendo uma alta anormal"): o dobro do preco tipico, que e a mediana das medianas diarias do
+// historico publico nos ultimos 14 dias com anuncio. Menos de 3 dias: sem campo (o addon usa o dobro do preco da rota).
+const HISTORICO = (precosJson.publico && precosJson.publico.historico) || {};
+function altaDe(hist) {
+  if (!Array.isArray(hist)) return null;
+  const meds = hist.slice(-14).map((d) => d[2]).filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  const m = meds.length;
+  if (m < 3) return null;
+  const tipico = m % 2 ? meds[(m - 1) / 2] : Math.round((meds[m / 2 - 1] + meds[m / 2]) / 2);
+  return 2 * tipico;
+}
+let comAlta = 0;
 const itemRotaLua = (it, id) => {
   soConhecidos(it, ['nome', 'vende', 'pilha', 'vinculo'], `itens.${id}.`);
-  return tabela([campo('nome', it.nome), campo('vende', it.vende), campo('pilha', it.pilha), campo('vinculo', it.vinculo)]);
+  const alta = altaDe(HISTORICO[id]);
+  if (alta) comAlta++;
+  return tabela([campo('nome', it.nome), campo('vende', it.vende), campo('pilha', it.pilha), campo('vinculo', it.vinculo), campo('alta', alta)]);
 };
 const NIVEL_POR_TETO = { 150: 10, 225: 20, 300: 35 }; // comum\referencia\profissoes-forever.md:28
 const rankLua = (r, onde) => {
@@ -260,5 +275,5 @@ L.push('');
 // Gravacao segura: arquivo temporario e troca, para um /reload no meio nunca ler um Dados.lua pela metade.
 writeFileSync(SAIDA + '.tmp', L.join('\n'), 'utf8');
 renameSync(SAIDA + '.tmp', SAIDA);
-console.log(`receitas=${incluidas.size} itens=${idsItens.size} fabrica=${fabrica.size} vendedor=${vendedores} rotas=${rot.profs} passos=${rot.passos} itensRota=${rot.itens} naoAscii=${naoAscii}`);
+console.log(`receitas=${incluidas.size} itens=${idsItens.size} fabrica=${fabrica.size} vendedor=${vendedores} rotas=${rot.profs} passos=${rot.passos} itensRota=${rot.itens} naoAscii=${naoAscii} alta=${comAlta}`);
 console.log(`gravado: ${SAIDA}`);

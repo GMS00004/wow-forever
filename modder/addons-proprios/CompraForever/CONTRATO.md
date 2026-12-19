@@ -296,7 +296,7 @@ rotas = {
   fonte = { tipo = "full", em = 1795467617, n = 6944 }, -- ou { tipo = "publica", em = <epoch da foto> }
   credito = true, treinoAte = nil,                      -- crafts com o credito dos intermediarios; --treino-ate
   auto = true,                                          -- 0.5.1: so com o recalculo automatico ligado (12.7)
-  itens = { [id] = { nome = "Linen Cloth", vende = 13, pilha = 20, vinculo = 0 } },  -- todo item citado por uma rota
+  itens = { [id] = { nome = "Linen Cloth", vende = 13, pilha = 20, vinculo = 0, alta = 56 } },  -- todo item citado por uma rota; alta (opcional, 0.6.4): secao 17.3
   profs = {
     engineering = {
       nome = "Engineering", curto = "Eng", linha = 202,
@@ -900,3 +900,49 @@ painel mostra `Keep it in the mail: needs <pede> bag slots, <livres> free` logo 
 (`/compra park off`), a conta é a de antes. A compra no vendedor continua limitada ao que cabe na bolsa. Bancada:
 `rota-32` novo e `rota-04` com `park off`; `rota` 34 e `compra` 24, 0 erros; planejador 12; `testar-rota.mjs` 20, R20
 com 0 divergências. Mutação conferida (o corte por espaço de volta no estacionado): quebra o `rota-32`. Vale com `/reload`.
+
+### 17.2 Sem corte (0.6.3, 2026-12-18)
+
+Pedido do dono, no Rurik (nível 7, Alchemy 1/75), com print do painel em `BUY to 12 (no price)` depois de um `Internal
+auction error` da AH: "Eu não quero ficar tendo estado de corte. Eu quero comprar todos os ingredientes de uma vez,
+entendeu? Foda-se se o preço deles aumenta também". O Scan dirigido deixa sem escada o item que não respondeu, e o trecho
+de compra parava no primeiro passo com item sem preço (ou acima do teto).
+
+- `planejarRota`: `livre = estacionar and entrada.livre ~= false and entrada.temScan == true` (o `Nucleo` passa
+  `temScan = ns.scan ~= nil`; sem Scan nada muda, e as linhas seguem em `Scan at the AH`, por causa do I9). Livre, o
+  `comprarL` não corta pelo teto, e o que a escada não cobre de um item que empilha (`pilha > 1`, commodity) entra na
+  linha pela cotação (`r.cotar`), com o gasto estimado pelo último preço visto ou pelo teto da rota; a linha sai com
+  `inteiro = false` e `livre = true`, e o teto da rota fica só como referência (`teto`). `plano.livre` diz o modo. O
+  dinheiro continua limitando; item que não empilha sem escada segue em `semPreco`.
+- `Compra.lua`: `limiteCotacao` devolve `math.huge` para linha livre (confirma pelo preço da hora). Linha livre sem
+  escada de commodity é buscada uma vez antes da cotação (botão `Search <item>`, `ns.atualizarItens`, guardado em
+  `estado.buscouLivre`); se a busca vier vazia de novo, cota assim mesmo.
+- Painel: `(75 until lvl ?)` passou a dizer o nível que libera o rank seguinte (`info.nivelLimite`).
+- `/compra park off` volta ao teto e aos cortes. Os cenários do teto (`rota-06`, `rota-07` e `rota-28`) passaram a rodar
+  com `park off`, e o `rota-31` marca o "sem Scan" com `temScan = false`. Cenário novo `rota-33` (sem Scan não há linha;
+  depois do Scan o Linen sem escada vira linha, `Search Linen Cloth`, a escada a 80 com teto 29, cotação confirmada sem
+  cancelar, 141 no correio; `park off` tira o livre). Bancada: `rota` 35 e `compra` 24, 0 erros. Mutação conferida
+  (`livre = false`): quebra o `rota-33`. Vale com `/reload`.
+
+### 17.3 Só a alta anormal corta (0.6.4, 2026-12-18)
+
+Pedido do dono logo depois da 0.6.3: "So quero que pare se o preco de algum material esteja sofrendo uma alta anormal".
+Alta anormal é o preço por unidade acima do dobro do preço típico, e o preço típico é a mediana das medianas diárias do
+histórico público (`publico.historico` do `precos.json`, campo 3 de cada dia) nos últimos 14 dias com anúncio. Foram
+descartados o dobro do mínimo diário (ruidoso: o Firefin Snapper pararia com o mercado normal de 18/12) e o maior entre
+o dobro do mínimo e a mediana (o Silverleaf, a 16c, parava no 22c).
+
+- `ferramentas\compra\gerar-dados.mjs`: `itens[id].alta` em cada item da rota, `2 x tipico`, só com 3 dias ou mais de
+  histórico; a linha de resumo ganha `alta=<n>`. O `rota-auto.mjs` passa pelo gerador, então o campo se refaz a cada
+  recálculo. Em 18/12, 215 dos 232 itens das rotas (Briarthorn 3s 22c, Light Leather 94c, Heavy Leather 5s 90c).
+- `planejarRota`, livre: o limite por unidade do `comprarL` é `itens[id].alta` ou, sem ele, o dobro do preço da rota
+  (`fonte.teto * 2`); escada acima dele vira curto `alta` (com `cap` = o limite) e o trecho de compra para ali, motivo
+  `alta`. O resto do 17.2 segue: escada que acaba ou item sem escada que empilha vai pela cotação. A linha leva `alta`
+  (o limite por unidade), e o `teto` volta a ser só o da rota.
+- `Compra.lua`: `limiteCotacao` da linha livre é `qtd x alta`; acima disso, o caminho de sempre (cancela, `Price rose:
+  re-checking`, busca o item de novo, e o plano novo corta no limite).
+- Painel: motivo `price spike` na linha BUY e, em vermelho, `SPIKE <item> above <limite> (2x typical): stopped`.
+- Bancada: `rota-34` novo (Linen a 80 com limite 54 para e mostra SPIKE; com `alta = 100` compra; mercado a 40 no Scan
+  que vai a 80 antes da cotação cancela, rebusca e para); `rota-33` passou a comprar a 50 (abaixo do limite 54). `rota`
+  36 e `compra` 24, 0 erros. Mutação conferida (o limite de alta desligado): quebra o `rota-33` e o `rota-34`. `Dados.lua`
+  regerado só pelo `gerar-dados.mjs` (sem refazer a rota), `checar-dados` ok. Vale com `/reload`.

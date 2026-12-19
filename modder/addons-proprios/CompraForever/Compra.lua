@@ -24,7 +24,7 @@ local VALIDADE_CORREIO = 30 * 86400
 
 ns.sessao = { comprado = {}, craftado = {}, vendido = {}, lotes = {}, principal = {}, revenda = {}, correio = {}, vigiaComprado = {}, postado = {} }
 local S = ns.sessao
-local estado = {}          -- cot, lote, busca, pend, msg, aviso
+local estado = { buscouLivre = {} }   -- cot, lote, busca, pend, msg, aviso; buscouLivre: ids buscados no sem corte
 local aberto = { ah = false, vend = false, prof = false, mail = false, trainer = false }
 local visto = {}           -- id -> contagem nas bolsas na ultima conciliacao do correio (gravado: correioVisto)
 local correioEm = {}       -- id -> hora da ultima compra que foi para o correio (gravado: correioEm)
@@ -461,6 +461,16 @@ local function acaoLeilao()
     if row.qtd > 0 then
       local lote = row.inteiro and row.lotes[1]
       if not row.inteiro then
+        -- sem corte (secao 17.2): item que o Scan nao trouxe como commodity e buscado uma vez antes da cotacao
+        if row.livre and not estado.buscouLivre[row.id] then
+          local l = ns.scan and ns.scan.escadas and ns.scan.escadas[row.id]
+          if not (l and l[1] and not l[1].inteiro) then
+            return { texto = "Search " .. row.nome, executar = function()
+              estado.buscouLivre[row.id] = true
+              if not (ns.atualizarItens and ns.atualizarItens({ row.id }, function() atualizar() end)) then atualizar() end
+            end }
+          end
+        end
         return { texto = "Buy " .. row.qtd .. " " .. row.nome .. " (" .. ns.moeda(row.custo) .. ")",
                  executar = function() iniciarCotacao(row) end }
       elseif lote and lote.leilao then
@@ -481,6 +491,9 @@ end
 local function limiteCotacao(custo, row)
   if row and row.vigia then return row.precoMax * row.qtd end   -- vigia: o teto por unidade, sem folga
   if row and row.caca then return row.custo end   -- caca: nenhuma unidade acima do que a busca mostrou no alvo
+  -- sem corte (secoes 17.2 e 17.3): rota estacionada compra pelo preco da hora; so a alta anormal (o dobro do preco
+  -- tipico, row.alta por unidade) cancela, busca o item de novo e o plano corta nele
+  if row and row.livre then return row.alta and (row.qtd * row.alta) or math.huge end
   -- rota (secao 12.5): nunca acima do teto da rota (ja com a tolerancia) e no maximo 5% acima do planejado
   if row and row.teto and rotaPlano() then return min(row.qtd * row.teto, floor(custo * 1.05) + 1) end
   local lucro = ns.plano and ns.plano.totais and ns.plano.totais.lucro or 0

@@ -525,7 +525,7 @@ function ns.entradaRota()
     prof = slug, rota = rota, itens = rotas.itens, alvo = m.alvo or 150, pericia = reg and reg.pericia, max = reg and reg.max,
     nivel = nivel, conhecidas = reg and reg.ids, bolsa = bolsa, correio = correio,
     dinheiro = ns.dinheiro(), espacos = ns.espacosLivres(), desconto = cfg.desconto, tolerancia = cfg.tolerancia,
-    estacionar = cfg.estacionar ~= false,
+    estacionar = cfg.estacionar ~= false, temScan = ns.scan ~= nil,
     margem = cfg.margem, escadas = ns.scan and ns.scan.escadas or {}, credito = rotas.credito ~= false,
     credVenda = rr.credito, fonte = rotas.fonte, ultimoFull = CompraForeverDB.ultimoFull, agora = time(),
   }
