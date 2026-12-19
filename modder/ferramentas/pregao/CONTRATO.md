@@ -494,8 +494,9 @@ verde ainda ganhava da Wicked Leather Bracers laranja. Decisão do dono: "Pelo c
 - `craftsConfianca(c, pontos, q)` (exportada): o menor `n` com `1 - (1 - c)^n >= q`, dividido pelos pontos por craft;
   laranja dá 1, chance 0 dá infinito. A 15% são 15 crafts; a 10%, 22; a 50%, 4.
 - `calcularRota(..., { confianca })`: com um número entre 0 e 1, o custo do ponto que decide a receita (`k`, inclusive
-  pelo `custoPonto` do legado) usa `craftsConfianca`; as quantidades, os passos e o crédito seguem pela média, como o
-  planejador do CompraForever (a paridade R20 não muda). Sem a opção, a média, como antes: os casos fixos
+  pelo `custoPonto` do legado) usa `craftsConfianca`; as quantidades, os passos e o crédito não usam a confiança:
+  seguem pela média com `--folga 0` e pelo nível da folga com ela (seção 10.14, padrão 99 desde 2026-12-19), como o
+  planejador do CompraForever (o R20 confere com a folga do arquivo). Sem a opção, a média, como antes: os casos fixos
   (`testar-rota`, `testar-legado`, `testar-crafts`) chamam sem ela e não mudaram.
 - `escolherRota` repassa `confianca`; `avaliarTrechos`, `avaliarProfissao` e `avaliarCom` do `legado.mjs` também.
 - Linha de comando: `legado.mjs` e `rota.mjs` usam `--confianca 0.9` por padrão; `--confianca 0` volta à média. O

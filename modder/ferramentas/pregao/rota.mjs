@@ -21,7 +21,8 @@ const reagentesDe = (r) => r.reagentes.filter((g) => Number(g.id) !== 0 && g.qtd
 
 // Crafts que resolvem um ponto com a confianca q (secao 6.6, decisao do dono em 2026-11-28: "Pelo custo com 90% de
 // confianca"): o menor n com 1 - (1 - c)^n >= q, dividido pelos pontos por craft; laranja (c = 1) da 1. Serve so para
-// escolher a receita; as quantidades seguem pela media (1 / (c x pontos)), como o planejador do CompraForever.
+// escolher a receita; as quantidades vem da media ou, com folga (secao 10.14), do nivel da folga, como o planejador
+// do CompraForever.
 export function craftsConfianca(c, pontos, q) {
   if (!(c > 0) || !(pontos > 0)) return Infinity;
   if (c >= 1) return 1 / pontos;
