@@ -287,6 +287,18 @@ local function limparSlot(slot)
   ClearCursor()
 end
 
+-- Rank de um botao do plano (0.14.1, pedido do dono em 2026-12-19: o Lightning
+-- Bolt rank 1, posto para puxar de longe, voltava ao rank 3 depois do combate).
+-- posto: o id que o UIForever pos no slot (UIForeverCharDB.slotsId; 0 = rank
+-- escolhido pelo dono; nil = slot de antes da 0.14.1); id: o que esta la agora;
+-- maior: o rank mais alto conhecido. Devolve "trocar" (o UIForever sobe o rank)
+-- ou o valor a gravar em slotsId. So sobe o rank que ele mesmo pos.
+local function rankDoSlot(posto, id, maior)
+  if id == maior then return id end
+  if posto ~= nil and posto ~= 0 and posto == id then return "trocar" end
+  return 0
+end
+
 local barrasPendentes = false
 local barrasAgendadas = false
 
@@ -362,6 +374,8 @@ local function aplicarBarras()
   -- recebe a acao do plano quando ela existir.
   UIForeverCharDB.slots = UIForeverCharDB.slots or {}
   local meus = UIForeverCharDB.slots
+  UIForeverCharDB.slotsId = UIForeverCharDB.slotsId or {}
+  local ids = UIForeverCharDB.slotsId
   local magias = magiasConhecidas()
   local colocados, limpos, falhas = 0, 0, {}
 
@@ -376,6 +390,7 @@ local function aplicarBarras()
       PlaceAction(slot)
       ClearCursor()
       colocados = colocados + 1
+      ids[slot] = (querTipo == "magia") and querId or nil
       return true
     end
     falhas[#falhas + 1] = querNome
@@ -421,9 +436,11 @@ local function aplicarBarras()
       local meu = meus[slot]
 
       if atual and atual == quer then
-        -- ja e a acao do plano; troca so o rank, e so se o slot ja era do UIForever
-        if querTipo == "magia" and id ~= querId and meu == quer then
-          colocar(slot, querTipo, querNome, querId)
+        -- ja e a acao do plano; troca so o rank, so se o slot ja era do UIForever
+        -- e so se o rank e o que ele pos (0.14.1: o rank que o dono pos fica)
+        if querTipo == "magia" and meu == quer then
+          local r = rankDoSlot(ids[slot], id, querId)
+          if r == "trocar" then colocar(slot, querTipo, querNome, querId) else ids[slot] = r end
         end
         meus[slot] = quer
       elseif atual and atual ~= meu then
@@ -435,6 +452,7 @@ local function aplicarBarras()
         else
           limparSlot(slot); limpos = limpos + 1
           meus[slot] = nil
+          ids[slot] = nil
         end
       elseif meu then
         -- vazio, mas o UIForever ja preencheu antes: o dono tirou, fica vazio
@@ -484,6 +502,8 @@ local function aplicarLayout()
   end
   UIForeverCharDB.slots = UIForeverCharDB.slots or {}
   local meus = UIForeverCharDB.slots
+  UIForeverCharDB.slotsId = UIForeverCharDB.slotsId or {}
+  local ids = UIForeverCharDB.slotsId
   local magias = magiasConhecidas()
   local plano, nRecargas = montarPlano(classe, magias)
   local colocados, limpos = 0, 0
@@ -495,7 +515,7 @@ local function aplicarLayout()
       if entrada then
         local querTipo, querNome, querId = resolverAcao(entrada, magias)
         local quer = querTipo and (querTipo .. ":" .. querNome)
-        local tipo, nome = acaoNoSlot(slot)
+        local tipo, nome, idAtual = acaoNoSlot(slot)
         local atual = tipo and (tostring(tipo) .. ":" .. tostring(nome))
         if quer then
           ficou[querNome] = true
@@ -503,12 +523,15 @@ local function aplicarLayout()
             if colocarNoSlot(slot, querTipo, querId) then
               colocados = colocados + 1
               meus[slot] = quer
+              ids[slot] = (querTipo == "magia") and querId or nil
               if atual then saiu[#saiu + 1] = nome or tostring(tipo) end
             else
               falhas[#falhas + 1] = querNome
             end
           else
             meus[slot] = quer
+            -- mesma magia: o rank que estiver la fica (0.14.1); outro rank vira do dono
+            if querTipo == "magia" then ids[slot] = (idAtual == querId) and idAtual or 0 end
           end
         else
           if atual then
@@ -516,6 +539,7 @@ local function aplicarLayout()
             limparSlot(slot); limpos = limpos + 1
           end
           meus[slot] = nil
+          ids[slot] = nil
         end
       end
     end
