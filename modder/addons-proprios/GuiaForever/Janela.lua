@@ -21,6 +21,7 @@ local ABAS = {
     { id = "rotacao", rotulo = "Rotation" }, { id = "teclas", rotulo = "Keys" },
     { id = "armas", rotulo = "Weapons" }, { id = "atributos", rotulo = "Stats" },
   } },
+  { id = "grind", rotulo = "Grind", icone = "Interface\\Icons\\Ability_Warrior_Cleave", subs = {} },
   { id = "profissoes", rotulo = "Professions", icone = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01", subs = {
     { id = "minhas", rotulo = "Mine" }, { id = "zona", rotulo = "Zone" }, { id = "treinos", rotulo = "Trainers" },
   } },
@@ -113,8 +114,10 @@ end
 
 local atualizar -- definida adiante
 
-local function ctxPara(aba, sub)
+-- busca = true quando quem pede e a busca da janela (a aba Grind entrega uma linha por zona e por ponto)
+local function ctxPara(aba, sub, busca)
   return {
+    busca = busca or nil,
     nivel = nivelJogador(),
     classe = ns.classe and ns.classe() or nil,
     tudo = tudo,
@@ -173,14 +176,15 @@ local function txtCelula(v)
   return tostring(v)
 end
 
--- junta em `saida` os textos pesquisaveis de um bloco: { s, sub }
+-- junta em `saida` os textos pesquisaveis de um bloco: { s, sub, sel }; sel = { id, valor } escolhe o item
+-- de uma lista `duas` ao abrir o achado (GuiaForeverDB.sel[id] = valor)
 local function textosDoBloco(bl, saida)
   if type(bl) ~= "table" then return end
   local t = bl.t
   if t == "segs" or t == "botao" or t == "vazio" or t == "espaco" then return end
-  local function add(s, sub)
+  local function add(s, sub, sel)
     if s == nil or tostring(s) == "" then return end
-    saida[#saida + 1] = { s = tostring(s), sub = (sub ~= nil and tostring(sub) ~= "") and tostring(sub) or nil }
+    saida[#saida + 1] = { s = tostring(s), sub = (sub ~= nil and tostring(sub) ~= "") and tostring(sub) or nil, sel = sel }
   end
   if t == "tabela" then
     for _, ln in ipairs(bl.linhas or {}) do
@@ -192,7 +196,7 @@ local function textosDoBloco(bl, saida)
       if #partes > 0 then add(partes[1], table.concat(partes, " - ", 2)) end
     end
   elseif t == "duas" then
-    for _, e in ipairs(bl.lista or {}) do add(e.s, e.sub) end
+    for _, e in ipairs(bl.lista or {}) do add(e.s, e.sub, bl.id ~= nil and e.id ~= nil and { bl.id, e.id } or nil) end
     for _, x in ipairs(bl.detalhe or {}) do textosDoBloco(x, saida) end
   elseif t == "checklist" then
     for _, e in ipairs(bl.itens or {}) do add(e.s, e.sub) end
@@ -207,7 +211,7 @@ local function textosDoBloco(bl, saida)
   elseif t == "perfil" then
     add(bl.titulo)
   else
-    add(bl.s or bl.nome, bl.sub or (bl.s and bl.nome or nil))
+    add(bl.s or bl.nome, bl.sub or (bl.s and bl.nome or nil), type(bl.sel) == "table" and bl.sel or nil)
   end
 end
 
@@ -229,7 +233,7 @@ function ns.buscarJanela(texto)
   for _, aba in ipairs(ABAS) do
     local subs = #aba.subs > 0 and aba.subs or { { id = nil, rotulo = nil } }
     for _, sb in ipairs(subs) do
-      local ctx = ctxPara(aba, sb.id)
+      local ctx = ctxPara(aba, sb.id, true)
       local blocos = construir(aba, sb.id, ctx)
       local textos = {}
       for _, bl in ipairs(blocos) do textosDoBloco(bl, textos) end
@@ -243,10 +247,17 @@ function ns.buscarJanela(texto)
           local dica = nil
           if #s > 60 then dica = s; s = cortar(s, 60) end
           if sub and #sub > 80 then sub = cortar(sub, 80) end
-          local abaId, subId = aba.id, sb.id
+          local abaId, subId, sel = aba.id, sb.id, x.sel
           itens[#itens + 1] = {
             t = "item", s = s, sub = sub, dica = dica,
-            aoClicar = function() if ns.abrirAba then ns.abrirAba(abaId, subId) end end,
+            aoClicar = function()
+              if type(sel) == "table" and sel[1] ~= nil then
+                GuiaForeverDB = GuiaForeverDB or {}
+                GuiaForeverDB.sel = GuiaForeverDB.sel or {}
+                GuiaForeverDB.sel[sel[1]] = sel[2]
+              end
+              if ns.abrirAba then ns.abrirAba(abaId, subId) end
+            end,
           }
         end
       end

@@ -106,6 +106,7 @@ if ($So -ne 'powershell') {
         (New-Checagem 'doc-blizzard' $Guia @('conferir-doc.mjs') 'doc'),
         (New-Checagem 'janela-GuiaForever' $Guia @('rodar-janela.mjs', '--estrito', '--abrir', '--desenhar')),
         (New-Checagem 'notas-GuiaForever' $Guia @('testar-notas.mjs')),
+        (New-Checagem 'grind-GuiaForever' $Guia @('grind\testar-grind.mjs')),
         (New-Checagem 'casos-pregao' $Guia @('pregao\rodar-casos-pregao.mjs')),
         (New-Checagem 'bancada-pregao-auto' $Guia @('pregao\bancada-pregao.mjs', '--auto-teste')),
         (New-Checagem 'checar-PregaoForever' $Guia @('pregao\checar-pregao.mjs', "$A\PregaoForever")),

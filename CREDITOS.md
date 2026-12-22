@@ -30,10 +30,10 @@ Este repositório se apoia no trabalho de muita gente. As notas em `comum/fontes
 |---|---|
 | [Ketho/BlizzardInterfaceResources](https://github.com/Ketho/BlizzardInterfaceResources) | as listas de funções, eventos, templates e CVars do cliente do Forever, que o `checar-combate.mjs` usa |
 | [Ketho/wow-ui-source-forever](https://github.com/Ketho/wow-ui-source-forever) | o código da interface e a documentação gerada da Blizzard (as marcas de valor secreto) |
-| [wago.tools](https://wago.tools) | as tabelas do cliente (itens, receitas, perícias) das ferramentas de preço |
+| [wago.tools](https://wago.tools) | as tabelas do cliente (itens, receitas, perícias) das ferramentas de preço, e as de facção, mapa e área da aba Grind |
 | [RuslanMunasipov/quest-murder-prices](https://github.com/RuslanMunasipov/quest-murder-prices) | a foto pública de preços do leilão, por casa, a cada hora |
 | Naowh Forever, de [naowh-gaming](https://github.com/naowh-gaming/NaowhForever) | a tabela de receitas, treinadores e custo de treino das profissões |
-| [Questie](https://github.com/Questie/Questie) (QuestieDB) | a lista de vendedores de padrões e reagentes, e os NPCs dos treinadores |
+| [Questie](https://github.com/Questie/Questie) ([QuestieDB](https://github.com/Questie/QuestieDB), GPL-3.0) | a lista de vendedores de padrões e reagentes, os NPCs dos treinadores e os bichos, níveis e posições dos pontos de grind da aba Grind |
 | Petopia e Wowhead | habilidades e famílias de pets e dados de NPCs, para os geradores do guia de pets |
 | [luaparse](https://github.com/fstirlitz/luaparse) e [fengari](https://github.com/fengari-lua/fengari) | ler e rodar Lua 5.1 no Node, nos checadores e nas bancadas |
 

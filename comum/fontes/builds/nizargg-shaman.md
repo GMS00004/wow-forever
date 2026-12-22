@@ -80,7 +80,7 @@ Sempre arma de duas mãos depois do Stormstrike (o golpe usa 100% do dano da arm
 
 | Faixa | Aliança | Horda | Conferido |
 |---|---|---|---|
-| 10 e poucos | Ironforge Greathammer | Axe of Orgrimmar | não está na tabela do cliente (como já se sabia em 16/12) |
+| 10 e poucos | Ironforge Greathammer | Axe of Orgrimmar | não está na tabela do cliente da build 71037; conferido no jogo em 2026-12-19 (tooltip do dono): ID 279895, maça de duas mãos, 39 a 60 de dano, velocidade 3.10 (16 de DPS), recompensa da Old Ironforge Incursion; o efeito "Chance on hit" é a magia 1322295, Firebolt, com 42 de dano de fogo, e é com esse nome que ela aparece nos medidores de dano (tabelas ItemXItemEffect, ItemEffect, SpellName e SpellEffect do build 1.60.1.71542 no wago.tools, `[página]`, 2026-12-19); o Axe of Orgrimmar segue a conferir |
 | alguns níveis depois | (só Horda) | Forsaken Great Axe | a conferir |
 | início dos 20 | Headbasher | Hammerbone | a conferir |
 | alguns níveis depois | Heavehammer, da dungeon da escavação | o mesmo | Heavehammer (271766): duas mãos, raro, vincula ao pegar, item level 33 |
