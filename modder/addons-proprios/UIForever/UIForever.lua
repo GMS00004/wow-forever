@@ -67,6 +67,20 @@ local function gravarNoPerfil(perfil, caminho, valor)
   t[partes[#partes]] = copiar(valor)
 end
 
+-- Lista da classe por cima da comum (0.16.0): { chave, valor } da classe em jogo troca o item
+-- de mesma chave, e o que so existe na classe entra no fim. Devolve sempre uma lista nova.
+local function comClasse(comum, porClasse)
+  local _, classe = UnitClass("player")
+  local dela = {}
+  local lista = {}
+  for _, item in ipairs(porClasse and classe and porClasse[classe] or {}) do dela[item[1]] = item end
+  for _, item in ipairs(comum) do
+    if not dela[item[1]] then lista[#lista + 1] = item end
+  end
+  for _, item in ipairs(porClasse and classe and porClasse[classe] or {}) do lista[#lista + 1] = item end
+  return lista
+end
+
 local function prepararPerfilElvUI()
   if not (ElvDB and ElvDB.profiles and E and E.mynameRealm) then
     registrar("ElvUI sem banco de dados; perfil nao aplicado")
@@ -117,7 +131,7 @@ local function prepararPerfilElvUI()
   local reg = UIForeverDB.aplicado[nomePerfil] or {}
   UIForeverDB.aplicado[nomePerfil] = reg
   local n = 0
-  for _, item in ipairs(cfg.elvui) do
+  for _, item in ipairs(comClasse(cfg.elvui, cfg.elvuiClasse)) do
     local caminho, valor = item[1], item[2]
     local s = serializar(valor)
     if reg[caminho] ~= s then
@@ -193,7 +207,18 @@ local function aplicarTeclas()
     return
   end
   local n, falhas = 0, {}
-  for _, par in ipairs(cfg.teclas) do
+  local lista = comClasse(cfg.teclas, cfg.teclasClasse)
+  -- tecla que so outra classe usa e ficou no conjunto da conta: solta (0.16.0)
+  local minhas = {}
+  for _, par in ipairs(lista) do minhas[par[1]] = true end
+  for _, pares in pairs(cfg.teclasClasse or {}) do
+    for _, par in ipairs(pares) do
+      if not minhas[par[1]] and GetBindingAction(par[1]) == par[2] then
+        lista[#lista + 1] = { par[1], "NONE" }
+      end
+    end
+  end
+  for _, par in ipairs(lista) do
     local tecla, comando = par[1], par[2]
     if comando == "NONE" then
       -- tecla solta (0.14.0): tira o que o jogo poe nela por padrao, como o "bind = NONE"
@@ -1517,16 +1542,28 @@ end
 -- nativo "Group Invite" chama C_PartyInfo.InviteUnit(leaderName) para o anuncio
 -- selecionado de um jogador sozinho (Blizzard_LFGVanilla_Browse.lua,
 -- LFGBrowseUtil_GetInviteActionForResult). Este botao faz a mesma chamada, uma por
--- clique do dono, para o primeiro anuncio de jogador sozinho que tenha o papel ou a
--- classe escolhidos (lfgRoles, assignedRole e classFilename de
--- C_LFGList.GetSearchResultPlayerInfo). Nada e convidado sem clique. Clique direito
--- escolhe quem procurar. Quem ja foi convidado fica de fora por
--- UIForeverConfig.convite.repetirDepois segundos, para o clique seguinte ir ao proximo.
+-- clique do dono, para o primeiro anuncio de jogador sozinho que sirva (lfgRoles,
+-- assignedRole e classFilename de C_LFGList.GetSearchResultPlayerInfo). Nada e convidado
+-- sem clique. Quem ja foi convidado fica de fora por UIForeverConfig.convite.repetirDepois
+-- segundos, para o clique seguinte ir ao proximo.
 -- Os dados do LFG viram valor secreto durante a trava de mensagens de chat
 -- (SecretInChatMessagingLockdown): nesse caso o botao mostra "n/a" e nao convida.
+--
+-- Quem serve (0.15.0, dono, 2026-12-24: "adaptavel pela necessidade do momento"):
+--   Auto (padrao): os papeis que faltam no grupo para 1 tank, 1 healer e 3 de dano (a conta
+--     da propria janela da Blizzard, LFGBROWSE_DUNGEON_NUM_*_EXPECTED), tank antes de healer
+--     antes de dano. Os papeis marcados no painel do Forever Guide estreitam a busca quando
+--     ainda faltam no grupo; marca que o grupo ja preencheu nao vale. Raide ou anuncio que nao
+--     e de dungeon nao tem conta de papeis: vale so o painel, ou qualquer papel sem marca.
+--     Grupo cheio nao convida (o convite a mais viraria raide).
+--   Escolha na mao (clique direito): um papel ou uma classe, ate o proximo login.
+-- O Min e o Max de nivel do painel do Forever Guide valem nos dois casos.
 
-local convite = { botao = nil, convidados = {}, tinha = false }
-local PAPEIS = { { "TANK", "Tank", "tank" }, { "HEALER", "Healer", "healer" }, { "DAMAGER", "Damage", "dps" } }
+local convite = { botao = nil, convidados = {}, havia = {} }
+-- valor da API, rotulo, chave em lfgRoles, quantos uma dungeon pede
+local PAPEIS = {
+  { "TANK", "Tank", "tank", 1 }, { "HEALER", "Healer", "healer", 1 }, { "DAMAGER", "Damage", "dps", 3 },
+}
 local CLASSES = {
   { "WARRIOR", "Warrior" }, { "PALADIN", "Paladin" }, { "HUNTER", "Hunter" }, { "ROGUE", "Rogue" },
   { "PRIEST", "Priest" }, { "SHAMAN", "Shaman" }, { "MAGE", "Mage" }, { "WARLOCK", "Warlock" },
@@ -1537,129 +1574,265 @@ local function simples(v)
   return not (issecretvalue and issecretvalue(v))
 end
 
-local function escolhaConvite()
-  UIForeverDB.convite = UIForeverDB.convite or { tipo = "papel", valor = "TANK" }
-  return UIForeverDB.convite
+local function tabela(v)
+  return simples(v) and type(v) == "table"
 end
 
-local function rotuloEscolha()
-  local e = escolhaConvite()
-  for _, p in ipairs(PAPEIS) do
-    if e.tipo == "papel" and p[1] == e.valor then return p[2] end
+-- a escolha gravada antes da 0.15.0 passa para o Auto uma vez
+function convite.escolha()
+  local e = UIForeverDB.convite
+  if not e or not e.temAuto then
+    e = { tipo = "auto", temAuto = true }
+    UIForeverDB.convite = e
   end
-  for _, c in ipairs(CLASSES) do
-    if e.tipo == "classe" and c[1] == e.valor then return c[2] end
-  end
-  return "?"
+  return e
 end
 
-local function serveAoConvite(membro, e)
-  if e.tipo == "classe" then
-    local classe = membro.classFilename
-    return simples(classe) and classe == e.valor
+-- papeis e niveis marcados no painel do Forever Guide (so leitura; sem o addon, nada marcado)
+function convite.painel()
+  local db = type(ForeverGuideDB) == "table" and ForeverGuideDB.lfg
+  local ajustes = type(db) == "table" and db.settings
+  local filtro = type(ajustes) == "table" and ajustes.playerFilters
+  if type(filtro) ~= "table" then return {}, nil, nil end
+  return type(filtro.roles) == "table" and filtro.roles or {}, tonumber(filtro.minLevel), tonumber(filtro.maxLevel)
+end
+
+-- quantos ha de cada papel no grupo, e quantas pessoas. Sozinho, o papel do dono so conta
+-- se ele marcou um unico papel na janela de LFG
+function convite.contagem()
+  local n = { TANK = 0, HEALER = 0, DAMAGER = 0 }
+  if IsInGroup() then
+    local dados = GetGroupMemberCounts()
+    for _, p in ipairs(PAPEIS) do
+      local q = tabela(dados) and dados[p[1]]
+      if simples(q) and type(q) == "number" then n[p[1]] = q end
+    end
+    return n, GetNumGroupMembers()
   end
-  local chave = "dps"
+  local meus = C_LFGListRoles and C_LFGListRoles.GetRoles and C_LFGListRoles.GetRoles()
+  local unico, marcados = nil, 0
   for _, p in ipairs(PAPEIS) do
-    if p[1] == e.valor then chave = p[3] end
+    if tabela(meus) and simples(meus[p[3]]) and meus[p[3]] == true then
+      unico, marcados = p[1], marcados + 1
+    end
   end
+  if marcados == 1 then n[unico] = 1 end
+  return n, 1
+end
+
+-- o grupo segue a conta de papeis de dungeon? e quantas pessoas cabem (nil = nao se sabe)
+function convite.tipoDeGrupo()
+  if IsInRaid() then return false, 40 end
+  local anuncio = C_LFGList.GetActiveEntryInfo and C_LFGList.GetActiveEntryInfo()
+  if not (tabela(anuncio) and tabela(anuncio.activityIDs)) then return true, 5 end
+  local cabem = 0
+  for _, id in ipairs(anuncio.activityIDs) do
+    local a = C_LFGList.GetActivityInfoTable(id)
+    if tabela(a) then
+      local maximo = simples(a.maxNumPlayers) and tonumber(a.maxNumPlayers) or 0
+      if a.useDungeonRoleExpectations and maximo <= 5 then return true, 5 end
+      if maximo > cabem then cabem = maximo end
+    end
+  end
+  return false, cabem > 0 and cabem or nil
+end
+
+-- papeis que o botao procura agora, em ordem (linhas de PAPEIS), e se o grupo esta cheio
+function convite.procurados()
+  local e = convite.escolha()
+  if e.tipo == "classe" then return {}, false end
+  if e.tipo == "papel" then
+    for _, p in ipairs(PAPEIS) do
+      if p[1] == e.valor then return { p }, false end
+    end
+  end
+  local n, pessoas = convite.contagem()
+  local dungeon, cabem = convite.tipoDeGrupo()
+  if cabem and pessoas >= cabem then return {}, true end
+  local marcados = convite.painel()
+  local faltam, pedidos = {}, {}
+  for _, p in ipairs(PAPEIS) do
+    if not dungeon or n[p[1]] < p[4] then
+      faltam[#faltam + 1] = p
+      if marcados[p[1]] == true then pedidos[#pedidos + 1] = p end
+    end
+  end
+  return #pedidos > 0 and pedidos or faltam, false
+end
+
+function convite.temPapel(membro, p)
   local papeis = membro.lfgRoles
-  if simples(papeis) and type(papeis) == "table" then
-    local marcado = papeis[chave]
+  if tabela(papeis) then
+    local marcado = papeis[p[3]]
     if simples(marcado) and marcado == true then return true end
   end
   local dado = membro.assignedRole
-  return simples(dado) and dado == e.valor
+  return simples(dado) and dado == p[1]
 end
 
--- anuncios de jogador sozinho que servem, na ordem da busca: { nome, nivel }
-local function candidatosAoConvite()
+-- o que o botao procura, por extenso ("Healer", "Tank/Healer", "Priest")
+function convite.rotulo(papeis)
+  local e = convite.escolha()
+  if e.tipo == "classe" then
+    for _, c in ipairs(CLASSES) do
+      if c[1] == e.valor then return c[2] end
+    end
+  end
+  local nomes = {}
+  for _, p in ipairs(papeis) do nomes[#nomes + 1] = p[2] end
+  return table.concat(nomes, "/")
+end
+
+function convite.rotuloNivel()
+  local _, minimo, maximo = convite.painel()
+  if not (minimo or maximo) then return "" end
+  return " " .. (minimo or "1") .. "-" .. (maximo or "60")
+end
+
+-- anuncios de jogador sozinho que servem: { nome, nivel, papel }, na ordem dos papeis
+-- procurados e, dentro de cada papel, na ordem da busca
+function convite.candidatos(papeis)
   local lista = {}
   if not (C_LFGList and C_LFGList.GetFilteredSearchResults and C_LFGList.GetSearchResultInfo
     and C_LFGList.GetSearchResultPlayerInfo) then return lista end
   local _, ids = C_LFGList.GetFilteredSearchResults()
-  if not simples(ids) or type(ids) ~= "table" then return lista end
-  local e = escolhaConvite()
+  if not tabela(ids) then return lista end
+  local e = convite.escolha()
+  local porClasse = e.tipo == "classe"
+  local _, minimo, maximo = convite.painel()
   local agora = GetTime()
   local repetir = (cfg.convite and cfg.convite.repetirDepois) or 60
+  local filas = {}
+  for i = 1, porClasse and 1 or #papeis do filas[i] = {} end
   for _, id in ipairs(ids) do
     local info = C_LFGList.GetSearchResultInfo(id)
-    if simples(info) and type(info) == "table" then
+    if tabela(info) then
       local nome, membros, fora, eu = info.leaderName, info.numMembers, info.isDelisted, info.hasSelf
       if simples(nome) and simples(membros) and simples(fora) and simples(eu)
         and type(nome) == "string" and nome ~= "" and membros == 1 and not fora and not eu then
         local membro = C_LFGList.GetSearchResultPlayerInfo(id, 1)
-        if simples(membro) and type(membro) == "table" and serveAoConvite(membro, e) then
-          local quando = convite.convidados[nome]
-          if not quando or agora - quando > repetir then
-            local nivel = membro.level
-            lista[#lista + 1] = { nome = nome, nivel = simples(nivel) and nivel or nil }
+        local quando = convite.convidados[nome]
+        if tabela(membro) and (not quando or agora - quando > repetir) then
+          local nivel = simples(membro.level) and tonumber(membro.level) or nil
+          local serve = not (minimo or maximo)
+            or (nivel and nivel >= (minimo or 0) and nivel <= (maximo or 999))
+          if serve and porClasse then
+            local classe = membro.classFilename
+            if simples(classe) and classe == e.valor then
+              table.insert(filas[1], { nome = nome, nivel = nivel, papel = convite.rotulo(papeis) })
+            end
+          elseif serve then
+            for i, p in ipairs(papeis) do
+              if convite.temPapel(membro, p) then
+                table.insert(filas[i], { nome = nome, nivel = nivel, papel = p[2] })
+                break
+              end
+            end
           end
         end
       end
     end
   end
+  for _, fila in ipairs(filas) do
+    for _, c in ipairs(fila) do lista[#lista + 1] = c end
+  end
   return lista
 end
 
-local function atualizarBotaoConvite()
+-- toca quando aparece um papel que nao havia na lista. No Auto, so com grupo ou anuncio: sem
+-- isso o dono esta so olhando a lista, e qualquer pessoa serviria
+function convite.avisar(lista)
+  local ha, novo = {}, false
+  for _, c in ipairs(lista) do
+    if not convite.havia[c.papel] then novo = true end
+    ha[c.papel] = true
+  end
+  convite.havia = ha
+  if not (novo and cfg.convite.som and PlaySound) then return end
+  if convite.escolha().tipo == "auto" and not IsInGroup()
+    and not (C_LFGList.HasActiveEntryInfo and C_LFGList.HasActiveEntryInfo()) then return end
+  pcall(PlaySound, (SOUNDKIT and SOUNDKIT.READY_CHECK) or 8960)
+end
+
+function convite.dica(b)
+  local e = convite.escolha()
+  GameTooltip:SetOwner(b, "ANCHOR_TOP")
+  GameTooltip:AddLine(b.proximo and ("Invite " .. b.proximo) or b:GetText())
+  local ok, papeis, cheio = pcall(convite.procurados)
+  if ok then
+    local quem = cheio and "nobody, the group is full" or convite.rotulo(papeis)
+    GameTooltip:AddLine((e.tipo == "auto" and "Auto, looking for: " or "Your choice: ") .. quem .. convite.rotuloNivel(), 1, 0.82, 0)
+  end
+  GameTooltip:AddLine("Left click: one invite per click.", 1, 1, 1)
+  GameTooltip:AddLine("Right click: Auto, a role or a class.", 1, 1, 1)
+  GameTooltip:Show()
+end
+
+function convite.atualizar()
   local b = convite.botao
   if not (b and b:IsVisible()) then return end
-  local quem = rotuloEscolha()
-  local ok, lista = pcall(candidatosAoConvite)
+  b.proximo, b.papel = nil, nil
+  local ok, papeis, cheio, lista = pcall(function()
+    local p, c = convite.procurados()
+    return p, c, c and {} or convite.candidatos(p)
+  end)
   if not ok then
-    b.proximo = nil
-    b:SetText("Invite " .. quem .. ": n/a")
+    b:SetText("Invite: n/a")
     return
   end
-  local lider = not IsInGroup() or UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")
-  if lider and #lista > 0 then
-    local p = lista[1]
-    b.proximo = p.nome
-    b:SetText("Invite " .. quem .. ": " .. p.nome .. (p.nivel and (" " .. p.nivel) or "")
-      .. (#lista > 1 and (" +" .. (#lista - 1)) or ""))
-    if not convite.tinha and cfg.convite.som and PlaySound then
-      pcall(PlaySound, (SOUNDKIT and SOUNDKIT.READY_CHECK) or 8960)
-    end
-    convite.tinha = true
-  else
-    b.proximo = nil
-    b:SetText(lider and ("No " .. quem .. " listed") or "Not the group leader")
-    convite.tinha = false
+  if IsInGroup() and not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+    convite.havia = {}
+    b:SetText("Not the group leader")
+    return
   end
+  convite.avisar(lista)
+  if cheio then
+    b:SetText("Group full")
+  elseif #lista == 0 then
+    b:SetText("No " .. convite.rotulo(papeis) .. convite.rotuloNivel() .. " listed")
+  else
+    local p = lista[1]
+    b.proximo, b.papel = p.nome, p.papel
+    local resto = (p.nivel and (" " .. p.nivel) or "") .. (#lista > 1 and (" +" .. (#lista - 1)) or "")
+    b:SetText(p.papel .. ": " .. p.nome .. resto)
+    -- nome comprido: fica o primeiro nome (o inteiro aparece na dica do mouse)
+    if b:GetTextWidth() > b:GetWidth() - 12 then
+      b:SetText(p.papel .. ": " .. (string.match(p.nome, "^%S+") or p.nome) .. resto)
+    end
+  end
+  if GameTooltip:IsOwned(b) then convite.dica(b) end
 end
 
-local function definirEscolhaConvite(tipo, valor)
-  local e = escolhaConvite()
+function convite.definir(tipo, valor)
+  local e = convite.escolha()
   e.tipo, e.valor = tipo, valor
-  convite.tinha = false
-  atualizarBotaoConvite()
+  convite.havia = {}
+  convite.atualizar()
 end
 
-local function abrirMenuConvite(dono)
+function convite.menu(dono)
+  local function opcao(raiz, rotulo, tipo, valor)
+    raiz:CreateRadio(rotulo, function()
+      local e = convite.escolha()
+      return e.tipo == tipo and e.valor == valor
+    end, function() convite.definir(tipo, valor) end)
+  end
   local ok = MenuUtil and MenuUtil.CreateContextMenu and pcall(MenuUtil.CreateContextMenu, dono, function(_, raiz)
     raiz:CreateTitle("Invite who?")
-    for _, p in ipairs(PAPEIS) do
-      raiz:CreateRadio(p[2], function()
-        local e = escolhaConvite()
-        return e.tipo == "papel" and e.valor == p[1]
-      end, function() definirEscolhaConvite("papel", p[1]) end)
-    end
+    opcao(raiz, "Auto (what the group needs)", "auto", nil)
     raiz:CreateDivider()
-    for _, c in ipairs(CLASSES) do
-      raiz:CreateRadio(c[2], function()
-        local e = escolhaConvite()
-        return e.tipo == "classe" and e.valor == c[1]
-      end, function() definirEscolhaConvite("classe", c[1]) end)
-    end
+    for _, p in ipairs(PAPEIS) do opcao(raiz, p[2], "papel", p[1]) end
+    raiz:CreateDivider()
+    for _, c in ipairs(CLASSES) do opcao(raiz, c[2], "classe", c[1]) end
   end)
   if ok then return end
-  -- reserva, se o menu da Blizzard faltar: o clique direito gira entre os tres papeis
-  local e = escolhaConvite()
+  -- reserva, se o menu da Blizzard faltar: o clique direito gira entre o Auto e os tres papeis
+  local e = convite.escolha()
   local proximo = 1
   for i, p in ipairs(PAPEIS) do
-    if e.tipo == "papel" and p[1] == e.valor then proximo = (i % #PAPEIS) + 1 end
+    if e.tipo == "papel" and p[1] == e.valor then proximo = i + 1 end
   end
-  definirEscolhaConvite("papel", PAPEIS[proximo][1])
+  if PAPEIS[proximo] then convite.definir("papel", PAPEIS[proximo][1]) else convite.definir("auto") end
 end
 
 local function instalarConvite()
@@ -1677,36 +1850,30 @@ local function instalarConvite()
   end
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:SetScript("OnClick", function(self, botao)
-    if botao == "RightButton" then abrirMenuConvite(self); return end
-    atualizarBotaoConvite() -- recalcula na hora do clique
-    local nome = self.proximo
+    if botao == "RightButton" then convite.menu(self); return end
+    convite.atualizar() -- recalcula na hora do clique
+    local nome, papel = self.proximo, self.papel
     if not nome then return end
     convite.convidados[nome] = GetTime()
     local ok, erro = pcall(C_PartyInfo.InviteUnit, nome)
-    registrar("convite: " .. rotuloEscolha() .. (ok and " enviado" or (" erro " .. tostring(erro))))
-    atualizarBotaoConvite()
+    registrar("convite: " .. papel .. (ok and " enviado" or (" erro " .. tostring(erro))))
+    convite.atualizar()
   end)
-  b:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:AddLine("Invite the next " .. rotuloEscolha())
-    GameTooltip:AddLine("Left click: one invite per click.", 1, 1, 1)
-    GameTooltip:AddLine("Right click: choose a role or a class.", 1, 1, 1)
-    GameTooltip:Show()
-  end)
+  b:SetScript("OnEnter", convite.dica)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  b:SetScript("OnShow", atualizarBotaoConvite)
+  b:SetScript("OnShow", convite.atualizar)
   local espera = 0
   b:SetScript("OnUpdate", function(_, passou)
     espera = espera + passou
     if espera < 0.5 then return end
     espera = 0
-    atualizarBotaoConvite()
+    convite.atualizar()
   end)
   local S = E and E.GetModule and E:GetModule("Skins", true)
   if S and S.HandleButton then pcall(S.HandleButton, S, b) end
   convite.botao = b
   registrar("convite: botao criado" .. (ancora and "" or " (sem a ancora do Group Invite)"))
-  atualizarBotaoConvite()
+  convite.atualizar()
 end
 
 ---------------------------------------------------------------------------
@@ -2157,6 +2324,8 @@ f:SetScript("OnEvent", function(_, evento, arg1)
     depois(2, aplicarPlacasAmigas)
     if entrou then return end
     entrou = true
+    -- login novo (nao /reload): a escolha do convite feita na mao volta para o Auto
+    if arg1 == true and UIForeverDB.convite then UIForeverDB.convite.tipo, UIForeverDB.convite.valor = "auto", nil end
     depois(2, function()
       if E then
         criarAlca(_G.LeftChatPanel, "panelHeight")

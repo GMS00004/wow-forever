@@ -145,6 +145,8 @@ GuiaForeverTeclas = {
   -- Rurik Thunderfist (Shaman Enhancement), 2026-12-18: mapa aprovado pelo dono, montado da rotacao do
   -- Nizar GG (comum\fontes\builds\nizargg-shaman.md) nas teclas de sempre; niveis do Naowh (TrainingData).
   -- Sem macros proprias: o video nao traz nenhuma. Botoes: UIForever\Config.lua, barras.SHAMAN.
+  -- Desde 2026-12-24 o Ctrl e da terceira barra (UIForeverConfig.teclasClasse), que e do dono: Lesser
+  -- Healing Wave e Chain Lightning, que estavam no Ctrl+1 e no Ctrl+2, sairam daqui.
   SHAMAN = {
     -- barra 1
     { g = "Main bar", k = "1", tecla = "1", n = 1, f = "Nizar GG", rot = "1", id = 403, s = "Lightning Bolt: pull; at 5 Maelstrom stacks, the instant nuke" },
@@ -177,13 +179,14 @@ GuiaForeverTeclas = {
     { g = "Bar 2 and mouse", k = "X", tecla = "X", n = 22, f = "Nizar GG", rot = "X", id = 2870, s = "Cure Disease" },
     { g = "Bar 2 and mouse", k = "V", tecla = "V", n = 1, f = "RestedXP", rot = "V", icone = "Interface\\Icons\\INV_Misc_Map_01",
       s = "RXPTargeting: targets the NPC or mob of the current RestedXP step" },
-    { g = "Bar 2 and mouse", k = "Ctrl+1", tecla = "CTRL-1", n = 20, f = "Naowh", rot = "C1", id = 8004, s = "Lesser Healing Wave" },
-    { g = "Bar 2 and mouse", k = "Ctrl+2", tecla = "CTRL-2", n = 32, f = "Naowh", rot = "C2", id = 421, s = "Chain Lightning" },
     { g = "Bar 2 and mouse", k = "Mouse 4 (side)", tecla = "BUTTON4", n = 40, f = "Nizar GG", rot = "M4", id = 425336, s = "Rage of the Farseer (talent)" },
     -- outras teclas
     { g = "Other keys", k = "A / D", n = 1, f = "you", s = "strafe left / right" },
     { g = "Other keys", k = "Ctrl+X", tecla = "CTRL-X", n = 1, f = "you", s = "sit / stand (moves down in water)" },
-    { g = "Other keys", k = "Ctrl+R", tecla = "CTRL-R", n = 1, f = "you", s = "reply to whisper" },
+    { g = "Other keys", k = "Ctrl + main bar keys", n = 1, f = "you", s = "third bar, yours to fill (Ctrl+1 to Ctrl+6, Ctrl+Q, E, R, F, T, G)" },
+    { g = "Other keys", k = "Alt + main bar keys", n = 1, f = "you", s = "fourth bar, yours to fill" },
+    { g = "Other keys", k = "bottom bar", n = 32, f = "Naowh", s = "Chain Lightning (no key there: drag it to the third bar)" },
+    { g = "Other keys", k = "Ctrl+Shift+R", tecla = "CTRL-SHIFT-R", n = 1, f = "you", s = "reply to whisper" },
     { g = "Other keys", k = "Ctrl+V", tecla = "CTRL-V", n = 1, f = "you", s = "nameplates on / off" },
     { g = "Other keys", k = "Shift+M", tecla = "SHIFT-M", n = 1, f = "you", s = "big minimap on / off" },
     { g = "Other keys", k = "J", tecla = "J", n = 1, f = "you", s = "this guide" },

@@ -43,8 +43,12 @@ UIForeverConfig.elvui = {
   -- tela, nao preciso dessa barra"); a lista de magias saiu de uso (secao 4b).
   -- Para voltar: true aqui e o nome barraRecargas de volta na 4b, depois /reload.
   { "actionbar.bar5.enabled", false },
-  -- buttons e buttonsPerRow da barra 5 nao ficam aqui: o UIForever ajusta ao
-  -- numero de magias conhecidas da lista UIForeverConfig.barraRecargas (0.6.0)
+  -- Desde a 0.16.0 (2026-12-24) a barra 5 e a terceira linha do xama, so nele (secao 1d):
+  -- os valores daqui sao os que os outros personagens recebem de volta.
+  -- buttons e buttonsPerRow: com a lista UIForeverConfig.barraRecargas ligada, o UIForever
+  -- ajusta os dois ao numero de magias conhecidas (0.6.0)
+  { "actionbar.bar5.buttons", 12 },
+  { "actionbar.bar5.buttonsPerRow", 12 },
   { "actionbar.bar5.buttonSize", 44 },
   { "actionbar.bar5.buttonSpacing", 4 },
   { "actionbar.bar5.showGrid", false },
@@ -300,6 +304,28 @@ UIForeverConfig.placasAmigas = {
   ondeMostrar = { party = true, raid = true, pvp = false, arena = true, scenario = true },
 }
 
+-- 1d. Layout por classe (0.16.0, dono, 2026-12-24: "o Xama tem botao demais, eu vou precisar
+-- de uma quarta linha de action bar"). O perfil do ElvUI e um so para os quatro personagens,
+-- entao estas linhas trocam as de mesmo caminho da secao 1 so enquanto a classe esta em jogo;
+-- o login de outra classe grava de volta o valor da secao 1. Por isso todo caminho daqui
+-- tem de existir la, e o que o dono mudar no jogo nestes caminhos dura ate a troca de classe.
+-- Xama: a barra 4 (Alt, slots 37 a 48) desce uma linha com tudo o que tem, e a barra 5
+-- (slots 49 a 60, vazia) entra no lugar dela com o Ctrl (teclasClasse, secao 3b). Linhas em
+-- 175, 139, 103 e 67; a barra de XP termina em 61. Nos outros nao cabe sem mexer: a barra de
+-- posturas (as auras do paladino) fica em 58.
+-- Para desfazer: apague a tabela SHAMAN daqui e a da secao 3b e de /reload.
+UIForeverConfig.elvuiClasse = {
+  SHAMAN = {
+    { "movers.ElvAB_4", "BOTTOM,ElvUIParent,BOTTOM,0,67" },
+    { "movers.ElvAB_5", "BOTTOM,ElvUIParent,BOTTOM,0,103" },
+    { "actionbar.bar5.enabled", true },
+    { "actionbar.bar5.buttonSize", 34 },
+    { "actionbar.bar5.buttonSpacing", 1 },
+    { "actionbar.bar5.showGrid", true },
+    { "actionbar.bar5.hotkeytext", true },
+  },
+}
+
 -- barra de vida do tooltip
 numero("tooltip.healthBar.font", NUMEROS.fonte, "PT Sans Narrow")
 
@@ -335,6 +361,8 @@ UIForeverConfig.teclas = {
   -- "=" no lugar do G. Pedido do dono em 2026-12-18 (Rurik com as teclas do Hexumlite).
   -- "NONE" desfaz a tecla (UIForever.lua, secao 2, desde a 0.14.0).
   { "=", "NONE" },
+  -- o mesmo com o 0 e o "-", que apareciam no lugar do F e do T (dono, 2026-12-24)
+  { "0", "NONE" }, { "-", "NONE" },
 
   { "SHIFT-1", "MULTIACTIONBAR3BUTTON1" }, { "SHIFT-2", "MULTIACTIONBAR3BUTTON2" },
   { "SHIFT-3", "MULTIACTIONBAR3BUTTON3" }, { "SHIFT-4", "MULTIACTIONBAR3BUTTON4" },
@@ -375,6 +403,24 @@ UIForeverConfig.teclas = {
   -- J abre o GuiaForever (dono, 2026-11-05, noite); tira a J da janela de guilda,
   -- que continua no menu do jogo.
   { "J", "GUIAFOREVER_JANELA" },
+}
+
+-- 3b. Teclas por classe (0.16.0): entram por cima das da secao 3 so na classe dona. As que
+-- nao existem na secao 3 sao soltas no login de outra classe, porque o conjunto de teclas da
+-- conta e dividido por quem nao tem o proprio.
+-- Xama: Ctrl + as 12 teclas da barra 1, na mesma ordem, na barra 5 (terceira linha, secao 1d).
+-- Saem do lugar, so no xama: Ctrl+1 a Ctrl+4 da barra do rodape (os botoes 4 a 7 dela ficam no
+-- clique) e o Ctrl+R de responder sussurro, que vira Ctrl+Shift+R.
+UIForeverConfig.teclasClasse = {
+  SHAMAN = {
+    { "CTRL-1", "MULTIACTIONBAR2BUTTON1" }, { "CTRL-2", "MULTIACTIONBAR2BUTTON2" },
+    { "CTRL-3", "MULTIACTIONBAR2BUTTON3" }, { "CTRL-4", "MULTIACTIONBAR2BUTTON4" },
+    { "CTRL-5", "MULTIACTIONBAR2BUTTON5" }, { "CTRL-6", "MULTIACTIONBAR2BUTTON6" },
+    { "CTRL-Q", "MULTIACTIONBAR2BUTTON7" }, { "CTRL-E", "MULTIACTIONBAR2BUTTON8" },
+    { "CTRL-R", "MULTIACTIONBAR2BUTTON9" }, { "CTRL-F", "MULTIACTIONBAR2BUTTON10" },
+    { "CTRL-T", "MULTIACTIONBAR2BUTTON11" }, { "CTRL-G", "MULTIACTIONBAR2BUTTON12" },
+    { "CTRL-SHIFT-R", "REPLY" },
+  },
 }
 
 -- 4. O que fica em cada botao, por classe. Slot = numero da acao:
@@ -497,7 +543,7 @@ UIForeverConfig.barras = {
     [10] = { magia = "Rockbiter Weapon" },
     [11] = { magia = "Flametongue Weapon" },
     [12] = { magia = "Windfury Weapon" },
-    -- barra 2 (rodape): Z X V Ctrl+1 Ctrl+2 Ctrl+3 Ctrl+4 mouse4 mouse5
+    -- barra 2 (rodape): Z X V, quatro sem tecla (o Ctrl e da barra 5, secao 3b), mouse4 mouse5
     [13] = { magia = "Cure Poison" },
     [14] = { magia = "Cure Disease" },
     [15] = { macro = "RXPTargeting" },
@@ -517,6 +563,7 @@ UIForeverConfig.barras = {
     [34] = { magia = "Purge" },
     [35] = { magia = "Tremor Totem" },
     [36] = { magia = "Astral Recall" },
+    -- barra 5 (Ctrl, slots 49 a 60) e barra 4 (Alt, 37 a 48): sem plano, sao do dono
   },
 }
 
@@ -680,9 +727,10 @@ UIForeverConfig.retrato = true
 -- 12. Convite de um clique na janela de LFG (0.8.0, dono, 2026-12-12: "quero um botao
 -- de que se aparecer um tanque (ou qq outra classe q eu quiser), eu o convite em 1 click
 -- spammado"). Botao ao lado do "Group Invite" da janela de LFG da Blizzard: cada clique
--- convida o proximo jogador sozinho da lista com o papel ou a classe escolhidos (clique
--- direito escolhe; a escolha fica em UIForeverDB.convite). som: toca o aviso de ready
--- check quando aparece o primeiro que serve. repetirDepois: segundos ate o mesmo jogador
+-- convida o proximo jogador sozinho da lista que sirva. No Auto (0.15.0, padrao), serve quem
+-- cobre o que falta no grupo, dentro do papel e do nivel marcados no painel do Forever Guide;
+-- o clique direito fixa um papel ou uma classe ate o proximo login. som: toca o aviso de
+-- ready check quando aparece o primeiro que serve. repetirDepois: segundos ate o mesmo jogador
 -- poder ser convidado de novo. largura: do botao, em unidades da UI.
 -- Desligar: ligado = false e /reload.
 UIForeverConfig.convite = { ligado = true, som = true, repetirDepois = 60, largura = 180 }
