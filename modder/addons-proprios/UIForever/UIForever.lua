@@ -736,7 +736,7 @@ SlashCmdList.UIFOREVER = function(texto)
     local ok, erro = pcall(quemEstaAqui)
     if not ok then msg("erro: " .. tostring(erro)) end
   else
-    msg("commands: /uif bars (apply the class button layout once), /uif meter (damage meter windows back to the corner, side by side), /uif hud (hide or show the HUD, same as Ctrl+H), /uif keys (the keys you changed with /kb; /uif keys reset goes back to the plan), /uif wf (Shaman: show and move the Windfury numbers; /uif wf off turns them off), /uif quem (which frame is under the mouse)")
+    msg("commands: /uif bars (apply the class button layout once), /uif meter (damage meter windows back to the corner, side by side), /uif hud (hide or show the HUD, same as Ctrl+H), /uif keys (the keys you changed with /kb; /uif keys reset goes back to the plan), /uif wf (Shaman: a sample Windfury burst; /uif wf off turns it off), /uif quem (which frame is under the mouse)")
   end
 end
 
@@ -2435,19 +2435,27 @@ local function prepararBarrasAtaque()
 end
 
 ---------------------------------------------------------------------------
--- 20. Windfury em coluna propria, so no xama (0.19.0, pedido do dono em 2026-12-25)
+-- 20. Rajada do Windfury, so no xama (0.20.0, desenho aprovado pelo dono em 2026-12-26)
 ---------------------------------------------------------------------------
--- "os tres batem na mesma hora, os numeros sao meio que consumidos (...) e nem consigo ver a
--- proveniencia disso". Cada golpe da rajada ganha uma linha parada, com a origem ao lado.
--- O que o jogo entrega (registros reais do BattleText Forever, issues 25, 27 e 28):
---   o proc vem com o nome no SPELL_UPDATE_COOLDOWN (ids medidos pelo ShamanPower), no quadro do golpe
---     que o deu; os numeros caem depois: o golpe branco em 0,2 a 1,5 s, os extras 0,2 a 0,9 s atras;
---   UNIT_COMBAT traz o golpe no alvo, com o valor secreto: ele vai do evento direto para o
---     SetFormattedText, sem conta, comparacao nem copia legivel. Nao diz de quem foi o golpe.
--- Sozinho: numeros grandes, casados pela ordem de queda. Em grupo o UNIT_COMBAT mistura os golpes dos
--- outros, entao vao as linhas do combat log do jogo (COMBAT_LOG_MESSAGE, filtro "My actions"), que
--- trazem nome e valor certos num texto protegido: da para mostrar, nao da para ler.
--- NUNCA chamar C_CombatLog.ApplyFilterSettings: de um addon ele quebra o log ate o /reload.
+-- Pedido do dono (2026-12-25): os golpes do Windfury caem quase juntos e os numeros se atropelam em
+-- cima do bicho, sem dizer de onde vieram. A coluna da 0.19.0 foi reprovada; o desenho novo saiu de
+-- uma mesa de dois modelos, e o dono aprovou a animacao em tamanho real. Em cima da placa do alvo
+-- (sem placa na tela: acima do meio da tela):
+--   andar do golpe: todo golpe branco do dono, branco, com ou sem proc;
+--   andares da rajada: a cada proc, um selo (o icone da origem com filete da cor) e os golpes extras
+--     dele: os dois do Windfury da arma em dourado, um de cada lado do selo; o do totem em azul-gelo,
+--     a direita. Critico maior, com carimbo e um clarao que some. Dois procs seguidos ficam em
+--     andares diferentes e nada troca de lugar. A rajada inteira (e o golpe que a abriu) sai junta.
+-- Quem diz se o golpe e do dono e se e extra e o BattleText Forever: o UIForever ouve o ShowUnitHit
+-- dele (campo extraOf; issues 27 e 79 do BattleText), que em grupo casa os golpes pelas linhas do
+-- combat log. Por isso, no xama, o BattleText esconde os golpes brancos dele (outSwings) e mostra o
+-- resto (magias, curas, dano recebido) com a fonte da UI; nos outros personagens ele fica desligado
+-- e devolve sozinho os numeros do jogo que tinha escondido (ApplyBlizzardText com enabled = false).
+-- O proc vem com o nome no SPELL_UPDATE_COOLDOWN (ids medidos pelo ShamanPower), no quadro do golpe;
+-- os numeros caem depois: o golpe branco em 0,2 a 1,5 s, os extras 0,2 a 0,9 s atras dele.
+-- Valor secreto: vai do BattleText direto para o SetFormattedText; nada soma, compara, mede ou guarda.
+-- Posicoes so de pontos fixos (o texto encosta pela direita, pela esquerda ou pelo centro).
+-- Se o BattleText parar de avisar os golpes (versao nova com outro nome), ele volta a mostra-los.
 local vento = {
   -- ids dos golpes extras (ShamanPower_WindfuryProc 3.0.9.24)
   ids = {
@@ -2458,19 +2466,18 @@ local vento = {
   },
   repete = { arma = 1, totem = 0.05 }, -- o mesmo proc pode ser avisado duas vezes (a arma tem 1,5 s de recarga)
   extras = { arma = 2, totem = 1 },
-  icone = { arma = 136018, totem = 136114 },
-  nome = { arma = "Windfury", totem = "Windfury Totem", golpe = "Hit" },
-  cor = { arma = { 0.40, 0.78, 1 }, totem = { 0.35, 1, 0.60 }, golpe = { 0.80, 0.80, 0.80 }, magia = { 1, 0.82, 0.30 } },
   falha = { MISS = true, DODGE = true, PARRY = true, BLOCK = true, ABSORB = true, RESIST = true, EVADE = true, IMMUNE = true, DEFLECT = true },
-  aviso = {},     -- hora do ultimo proc de cada tipo
-  balancos = {},  -- horas dos PLAYER_SWING que ainda nao cairam
-  esperados = {}, -- golpes extras por cair: { tipo, em, ate }
-  textos = {},    -- ultimas linhas do combat log: { em, texto }
-  linhas = {}, proxima = 1, erros = 0,
+  midia = "Interface\\AddOns\\UIForever\\Media\\",
+  aviso = {},    -- hora do ultimo proc de cada tipo
+  andares = {},  -- os andares da rajada, de baixo para cima: { quadro, selo, casa = { esq, dir }, r }
+  erros = 0, balancos = 0, ouvidos = 0,
+  lados = { esq = -1, dir = 1 }, -- o sinal de cada lado do selo
+  eventos = { "SPELL_UPDATE_COOLDOWN", "PLAYER_SWING", "PLAYER_TARGET_CHANGED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" },
 }
 
 function vento.anotar(texto)
   local meu = UIForeverCharDB.windfury
+  if not meu then return end
   local d = meu.diario or {}
   meu.diario = d
   d[#d + 1] = string.format("%.2f %s", GetTime(), texto)
@@ -2491,157 +2498,303 @@ function vento.tipoDoProc(id)
   return tipo or nil
 end
 
-function vento.posicionar()
-  local c, meu, q = cfg.windfury, UIForeverCharDB.windfury, vento.quadro
-  q:ClearAllPoints()
-  q:SetPoint("TOPLEFT", UIParent, "CENTER", meu.x or c.x, meu.y or c.y)
+function vento.lim(x)
+  if x < 0 then return 0 elseif x > 1 then return 1 end
+  return x
+end
+
+function vento.mix(a, b, k)
+  return a + (b - a) * k
+end
+
+-- desacelera no fim (o "ease out" das animacoes)
+function vento.solta(x)
+  x = vento.lim(x)
+  return 1 - (1 - x) ^ 3
+end
+
+-- um pixel da tela em unidades da UI (o desenho foi medido em pixels da tela do dono, 2560x1440)
+function vento.medir()
+  local alto = 1440
+  if GetPhysicalScreenSize then
+    local _, h = GetPhysicalScreenSize()
+    if numeroLegivel(h) and h > 0 then alto = h end
+  end
+  local ui = UIParent:GetHeight()
+  vento.px = (numeroLegivel(ui) and ui > 0) and ui / alto or 0.75
+end
+
+function vento.acharFonte()
+  local lsm = LibStub and LibStub("LibSharedMedia-3.0", true)
+  local ok, caminho = false, nil
+  if lsm then ok, caminho = pcall(lsm.Fetch, lsm, "font", cfg.windfury.fonte, true) end
+  vento.fonte = (ok and type(caminho) == "string" and caminho ~= "" and caminho)
+    or (E and E.media and E.media.normFont) or STANDARD_TEXT_FONT
+end
+
+-- O BattleText e o resto do texto de combate, so no xama. Roda quando o UIForever carrega (depois do
+-- BattleText, que le as opcoes ao carregar e so aplica no login); se a classe ainda nao vier, roda ao
+-- entrar no mundo e manda o BattleText reaplicar.
+function vento.battletext(reaplicar)
+  local bt = _G.BattleTextForever
+  if type(bt) ~= "table" or type(bt.db) ~= "table" then return end
+  local _, classe = UnitClass("player")
+  if not classe then return end
+  vento.btFeito = true
+  local c, db = cfg.windfury, bt.db
+  if classe ~= "SHAMAN" or not (c and c.ligado and c.battletext ~= false) then
+    db.enabled = false
+  else
+    db.enabled = true
+    -- uma vez por personagem: o que o dono mudar depois no /btf fica
+    if (UIForeverCharDB.battletext or 0) < 1 then
+      db.font, db.critFont = c.fonte, ""
+      db.outline, db.critOutline = "THICKOUTLINE", "THICKOUTLINE"
+      db.hideBlizzard = true    -- os numeros do jogo saem (todos juntos: o jogo nao separa)
+      db.friendPlates = false   -- as placas de aliados sao do UIForever (secao 7)
+      db.splitExtra = true      -- se ele mostrar os golpes de novo, um por linha
+      db.loginMessage, db.shareReminder = false, false
+      UIForeverCharDB.battletext = 1
+      registrar("battletext: opcoes do xama aplicadas")
+    end
+    UIForeverCharDB.windfury = UIForeverCharDB.windfury or {}
+    vento.ligado = not UIForeverCharDB.windfury.desligado
+    if not vento.gancho and type(bt.ShowUnitHit) == "function" and hooksecurefunc then
+      hooksecurefunc(bt, "ShowUnitHit", vento.ouvir)
+      vento.gancho = true
+    end
+    vento.ajustarBT()
+  end
+  if reaplicar and bt.built and type(bt.ApplySettings) == "function" then pcall(bt.ApplySettings, bt) end
+end
+
+-- quem desenha os golpes brancos: a rajada, ou o BattleText quando ela esta desligada ou muda
+function vento.ativo()
+  return vento.ligado and vento.gancho and not vento.mudo
+end
+
+function vento.ajustarBT()
+  local bt = _G.BattleTextForever
+  if type(bt) ~= "table" or type(bt.db) ~= "table" or not bt.db.enabled then return end
+  bt.db.outSwings = not vento.ativo()
+end
+
+function vento.falhou(onde, erro)
+  vento.erros = vento.erros + 1
+  registrar("windfury: erro em " .. tostring(onde) .. ": " .. tostring(erro))
+  if vento.erros < 3 then return end
+  vento.mudo = true
+  if vento.ouvinte then vento.ouvinte:UnregisterAllEvents() end
+  if vento.base then vento.base:Hide() end
+  vento.ajustarBT()
+end
+
+-- o ShowUnitHit do BattleText: cada golpe que ele deu ao dono; extraOf = o golpe que deu o extra
+function vento.ouvir(_, h, what, spell, area)
+  if not vento.ativo() then return end
+  local ok, erro = pcall(vento.bateu, h, what, spell, area)
+  if not ok then vento.falhou("golpe", erro) end
+end
+
+-- o nome do jogo para a falha (Dodge, Parry...), ou nil quando ha numero
+function vento.palavra(h)
+  local acao, marca = h.action, h.flag
+  if segredo(acao) or segredo(marca) then return nil end
+  if h.kind == "miss" then
+    if acao == "WOUND" or type(acao) ~= "string" then return (marca and vento.falha[marca]) and marca or "MISS" end
+    return acao
+  end
+  if marca == "ABSORB" or marca == "BLOCK" or marca == "RESIST" then return marca end
+  return nil
+end
+
+function vento.bateu(h, what, spell, area)
+  if what ~= "hit" or spell or area or type(h) ~= "table" or h.petSwing then return end
+  local escola = numeroLegivel(h.school) and h.school or nil
+  if h.kind == "damage" then
+    if escola ~= 1 then return end
+  elseif h.kind ~= "miss" or (escola and escola ~= 1) then
+    return
+  end
+  vento.ouvidos = vento.ouvidos + 1
+  if not vento.base then return end
+  local n = { crit = h.crit == true, falha = vento.palavra(h), valor = h.amount }
+  vento.anotar("GOLPE " .. (h.extraOf and "extra" or "branco") .. (n.crit and " critico" or "") .. (n.falha and (" " .. n.falha) or ""))
+  vento.medir()
+  if h.extraOf and vento.extra(n, h) then return end
+  vento.golpe(n, h)
+end
+
+---------------------------------------------------------------------------
+-- quadros
+---------------------------------------------------------------------------
+
+-- uma casa de numero: a casa fica no lugar, o zoom escala em volta do ponto em que o texto encosta
+function vento.novaCasa(pai, ponto, x)
+  local casa = CreateFrame("Frame", nil, pai)
+  casa:SetSize(1, 1)
+  local zoom = CreateFrame("Frame", nil, casa)
+  zoom:SetSize(1, 1)
+  zoom:SetPoint("CENTER")
+  local texto = zoom:CreateFontString(nil, "OVERLAY")
+  texto:SetPoint(ponto, zoom, "CENTER", 0, 0)
+  texto:SetJustifyH(ponto)
+  texto:SetWordWrap(false)
+  texto:SetShadowColor(0, 0, 0, 0.6)
+  casa:Hide()
+  return { casa = casa, zoom = zoom, texto = texto, pai = pai, x = x or 0, y = 0 }
+end
+
+function vento.textura(pai, camada, nome, aditiva)
+  local t = pai:CreateTexture(nil, camada)
+  t:SetTexture(vento.midia .. nome)
+  if aditiva then t:SetBlendMode("ADD") end
+  t:SetPoint("CENTER")
+  t:Hide()
+  return t
+end
+
+function vento.novoAndar()
+  local q = CreateFrame("Frame", nil, vento.base)
+  q:SetSize(1, 1)
+  local a = { quadro = q, casa = {}, risco = {}, luzC = {} }
+  a.luz = vento.textura(q, "BACKGROUND", "brilho", true)
+  a.anel = vento.textura(q, "BORDER", "anel", true)
+  local x = cfg.windfury.lado / 2 + 13
+  for lado, sinal in pairs(vento.lados) do
+    a.luzC[lado] = vento.textura(q, "BACKGROUND", "brilho", true)
+    a.risco[lado] = vento.textura(q, "BORDER", "risco", true)
+    a.casa[lado] = vento.novaCasa(q, sinal < 0 and "RIGHT" or "LEFT", sinal * x)
+  end
+  a.risco.esq:SetTexCoord(1, 0, 0, 1) -- espelhado: cheio perto do selo
+  local selo = CreateFrame("Frame", nil, q)
+  selo:SetSize(1, 1)
+  selo:SetPoint("CENTER")
+  a.selo = selo
+  a.preto = selo:CreateTexture(nil, "ARTWORK", nil, 1)
+  a.filete = selo:CreateTexture(nil, "ARTWORK", nil, 2)
+  a.icone = selo:CreateTexture(nil, "ARTWORK", nil, 3)
+  for _, t in ipairs({ a.preto, a.filete, a.icone }) do t:SetPoint("CENTER") end
+  a.preto:SetColorTexture(0, 0, 0, 1)
+  a.icone:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  q:Hide()
+  return a
 end
 
 function vento.criar()
   local c = cfg.windfury
-  local q = CreateFrame("Frame", "UIForeverWindfury", UIParent)
-  vento.quadro = q
-  q:SetSize(260, c.linhas * c.altura)
-  q:SetFrameStrata("HIGH")
-  q:SetMovable(true)
-  q:EnableMouse(false)
-  q:RegisterForDrag("LeftButton")
-  q:SetScript("OnDragStart", function() q:StartMoving() end)
-  q:SetScript("OnDragStop", function()
-    q:StopMovingOrSizing()
-    q:SetUserPlaced(false) -- o lugar e nosso, nao do layout do jogo
-    local x, y = q:GetLeft(), q:GetTop()
-    local cx, cy = UIParent:GetCenter()
-    local meu = UIForeverCharDB.windfury
-    meu.x, meu.y = math.floor(x - cx + 0.5), math.floor(y - cy + 0.5)
-    vento.posicionar()
+  local base = CreateFrame("Frame", "UIForeverWindfury", UIParent)
+  base:SetSize(1, 1)
+  base:SetFrameStrata("HIGH")
+  base:Hide()
+  base:SetScript("OnUpdate", function()
+    local ok, erro = pcall(vento.desenhar, GetTime())
+    if not ok then vento.falhou("desenho", erro) end
   end)
-  q.fundo = q:CreateTexture(nil, "BACKGROUND")
-  q.fundo:SetAllPoints()
-  q.fundo:SetColorTexture(0, 0, 0, 0.45)
-  q.fundo:Hide()
-  vento.posicionar()
-  local fonte = E and E.media and E.media.normFont or STANDARD_TEXT_FONT
-  vento.fonte = fonte
-  for i = 1, c.linhas do
-    local l = CreateFrame("Frame", nil, q)
-    l:SetSize(260, c.altura)
-    l:SetPoint("TOPLEFT", 0, -(i - 1) * c.altura)
-    l.icone = l:CreateTexture(nil, "ARTWORK")
-    l.icone:SetSize(c.altura - 8, c.altura - 8)
-    l.icone:SetPoint("LEFT", 2, 0)
-    l.icone:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    -- larguras fixas: o tamanho de um texto secreto tambem e secreto, nada pode se apoiar nele
-    l.numero = l:CreateFontString(nil, "OVERLAY")
-    l.numero:SetFont(fonte, c.numero, "OUTLINE")
-    l.numero:SetPoint("LEFT", c.altura, 0)
-    l.numero:SetWidth(96)
-    l.numero:SetJustifyH("RIGHT")
-    l.rotulo = l:CreateFontString(nil, "OVERLAY")
-    l.rotulo:SetFont(fonte, c.rotulo, "OUTLINE")
-    l.rotulo:SetPoint("LEFT", c.altura + 104, 0)
-    l.rotulo:SetJustifyH("LEFT")
-    l.frase = l:CreateFontString(nil, "OVERLAY")
-    l.frase:SetFont(fonte, c.frase, "OUTLINE")
-    l.frase:SetPoint("LEFT", 2, 0)
-    l.frase:SetWidth(620)
-    l.frase:SetJustifyH("LEFT")
-    l.frase:SetWordWrap(false)
-    l.anim = l:CreateAnimationGroup()
-    local salto = l.anim:CreateAnimation("Scale")
-    salto:SetOrigin("LEFT", 0, 0)
-    salto:SetScaleFrom(1.5, 1.5)
-    salto:SetScaleTo(1, 1)
-    salto:SetDuration(0.15)
-    local some = l.anim:CreateAnimation("Alpha")
-    some:SetFromAlpha(1)
-    some:SetToAlpha(0)
-    some:SetStartDelay(c.segura)
-    some:SetDuration(0.4)
-    l.anim:SetScript("OnFinished", function() l:Hide() end)
-    l:Hide()
-    vento.linhas[i] = l
+  vento.base = base
+  vento.medir()
+  vento.acharFonte()
+  vento.casa0 = vento.novaCasa(base, "CENTER", 0)
+  for i = 1, #c.andares do
+    vento.andares[i] = vento.novoAndar()
+    vento.andares[i].y = c.andares[i]
   end
+  vento.fixar()
 end
 
--- a proxima linha livre: enche de cima para baixo e so recomeca quando a coluna esvazia ou acaba
-function vento.linhaNova()
-  local viva = false
-  for _, l in ipairs(vento.linhas) do viva = viva or l:IsShown() end
-  if not viva then vento.proxima = 1 end
-  local l = vento.linhas[vento.proxima]
-  vento.proxima = vento.proxima % #vento.linhas + 1
-  l.anim:Stop()
-  l:Show()
-  l.anim:Play()
-  return l
+---------------------------------------------------------------------------
+-- onde: em cima da barra de vida da placa da unidade, ou num ponto fixo
+---------------------------------------------------------------------------
+
+function vento.barraDe(unidade)
+  if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return nil end
+  local ok, placa = pcall(C_NamePlate.GetNamePlateForUnit, unidade)
+  if not ok or type(placa) ~= "table" then return nil end
+  if placa.IsForbidden and placa:IsForbidden() then return nil end
+  local visivel = placa.IsVisible and placa:IsVisible()
+  if segredo(visivel) or not visivel then return nil end
+  local uf = placa.unitFrame or placa.UnitFrame
+  local barra = type(uf) == "table" and (uf.Health or uf.healthBar) or nil
+  if type(barra) ~= "table" or (barra.IsForbidden and barra:IsForbidden()) then barra = placa end
+  return placa, barra
 end
 
--- valor pode ser secreto: so passa adiante
-function vento.mostrar(tipo, acao, marca, valor, magia)
-  local c, l = cfg.windfury, vento.linhaNova()
-  local cor = vento.cor[tipo]
-  local critico = acao == "WOUND" and marca == "CRITICAL"
-  l.numero:SetFont(vento.fonte, critico and c.critico or c.numero, "OUTLINE")
-  l.numero:SetTextColor(cor[1], cor[2], cor[3])
-  l.rotulo:SetTextColor(cor[1], cor[2], cor[3])
-  l.icone:SetTexture(vento.icone[tipo] or (magia and magia.icone) or GetInventoryItemTexture("player", 16))
-  if acao ~= "WOUND" or marca == "ABSORB" or marca == "BLOCK" or marca == "RESIST" then
-    local palavra = acao ~= "WOUND" and acao or marca
-    l.numero:SetText(_G[palavra] or palavra)
+function vento.ancorar(unidade)
+  local base = vento.base
+  local placa, barra = vento.barraDe(unidade or "target")
+  if placa then
+    if placa == vento.placa then return end
+    base:ClearAllPoints()
+    if pcall(base.SetPoint, base, "BOTTOM", barra, "TOP", 0, 0) then
+      vento.placa, vento.onde = placa, "placa"
+      base:SetFrameStrata("TOOLTIP") -- por cima da placa (os addons de placa as levantam)
+      return
+    end
+  end
+  -- sem placa: com algo na tela fica onde esta; vazio, vai para o ponto fixo
+  if vento.onde == "fixo" or (vento.onde and base:IsShown()) then return end
+  vento.fixar()
+end
+
+function vento.fixar()
+  local base = vento.base
+  base:ClearAllPoints()
+  base:SetPoint("BOTTOM", UIParent, "CENTER", 0, cfg.windfury.fixo * vento.px)
+  base:SetFrameStrata("HIGH")
+  vento.placa, vento.onde = nil, "fixo"
+end
+
+-- a placa foi embora (o bicho morreu ou saiu da tela): o que esta na tela termina onde estava
+function vento.soltar()
+  local base = vento.base
+  local ok, x, y = pcall(base.GetCenter, base)
+  vento.placa = nil
+  if ok and numeroLegivel(x) and numeroLegivel(y) then
+    base:ClearAllPoints()
+    base:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    base:SetFrameStrata("HIGH")
+    vento.onde = "solta"
   else
-    l.numero:SetFormattedText(critico and "%s!" or "%s", valor)
+    vento.fixar()
   end
-  l.rotulo:SetText((magia and magia.nome) or vento.nome[tipo] or "Hit")
-  l.frase:SetText("")
 end
 
-function vento.mostrarFrase(texto)
-  local l = vento.linhaNova()
-  l.icone:SetTexture(nil)
-  l.numero:SetText("")
-  l.rotulo:SetText("")
-  l.frase:SetText(texto)
+---------------------------------------------------------------------------
+-- rajadas
+---------------------------------------------------------------------------
+
+-- quando a rajada comeca a sair: 'segura' depois do ultimo golpe; com extra por cair, espera por ele
+function vento.fim(r)
+  if r.forcado then return r.forcado end
+  local fim = r.ultimo + cfg.windfury.segura
+  if r.faltam > 0 and r.espera > fim then fim = r.espera end
+  return fim
 end
 
-function vento.usarFrases()
-  local quando = cfg.windfury.frases
-  if quando == "nunca" or not (C_CombatLog and C_CombatLog.SetFilteredEventsEnabled) then return false end
-  if quando ~= "sempre" and not IsInGroup() then return false end
-  -- so com o filtro "My actions" (o primeiro) as linhas sao so do dono
-  local filtros = _G.Blizzard_CombatLog_Filters
-  return type(filtros) == "table" and filtros.currentFilter == 1
-end
-
--- O jogo para de escrever as linhas quando a aba Combat Log se fecha; liga-las de novo e permitido.
-function vento.ligarFrases()
-  if not vento.usarFrases() or C_CombatLog.AreFilteredEventsEnabled() then return end
-  C_CombatLog.SetFilteredEventsEnabled(true)
-  vento.liguei = true
-end
-
-function vento.desligarFrases()
-  if not vento.liguei then return end
-  vento.liguei = false
-  if not (_G.ChatFrame2 and _G.ChatFrame2:IsShown()) then C_CombatLog.SetFilteredEventsEnabled(false) end
-end
-
-function vento.limpar(agora)
-  while vento.balancos[1] and agora - vento.balancos[1] > 1.6 do table.remove(vento.balancos, 1) end
-  while vento.esperados[1] and agora > vento.esperados[1].ate do table.remove(vento.esperados, 1) end
-end
-
--- abre a rajada: os extras que vao cair e, se ja caiu, o golpe que deu o proc
-function vento.abrir(tipo, em)
-  vento.limpar(GetTime())
-  local g = vento.meuGolpe
-  if g and not g.mostrado and em - g.em <= (#vento.balancos == 0 and 0.25 or 0.05) then
-    g.mostrado = true
-    vento.mostrar(g.tipo, g.acao, g.marca, g.valor, g.magia)
+function vento.limparAndar(a)
+  a.r = nil
+  a.quadro:Hide()
+  for _, lado in ipairs({ "esq", "dir" }) do
+    a.casa[lado].casa:Hide()
+    a.risco[lado]:Hide()
+    a.luzC[lado]:Hide()
   end
-  for _ = 1, vento.extras[tipo] do
-    vento.esperados[#vento.esperados + 1] = { tipo = tipo, em = em, ate = em + 1.6 }
+end
+
+-- o andar livre mais baixo; com todos ocupados, a rajada mais velha sai na hora
+function vento.andarLivre()
+  local velho
+  for _, a in ipairs(vento.andares) do
+    if not a.r then return a end
+    if not velho or a.r.em < velho.r.em then velho = a end
   end
+  velho.r.forcado = GetTime() - 1
+  vento.limparAndar(velho)
+  return velho
+end
+
+function vento.cor(tipo)
+  return cfg.windfury.cor[tipo] or cfg.windfury.cor.golpe
 end
 
 function vento.proc(tipo)
@@ -2649,46 +2802,245 @@ function vento.proc(tipo)
   if vento.aviso[tipo] and agora - vento.aviso[tipo] < vento.repete[tipo] then return end
   vento.aviso[tipo] = agora
   vento.anotar("PROC " .. tipo)
-  if not vento.usarFrases() then vento.abrir(tipo, agora); return end
-  -- em grupo: espera as linhas deste instante; se nao vierem, vai pelos numeros
-  depois(0.06, function()
-    local n, vistas = 0, 0
-    for _, t in ipairs(vento.textos) do
-      if t.em >= agora - 0.1 and t.em <= agora + 0.06 then
-        n = n + 1
-        if t.visto then vistas = vistas + 1 else t.visto = true; vento.mostrarFrase(t.texto) end
-      end
-    end
-    vento.anotar("LINHAS " .. n .. " (" .. vistas .. " ja na tela)")
-    if n == 0 then vento.abrir(tipo, agora) end
-  end)
+  if not (vento.base and vento.ativo()) then return end
+  vento.medir()
+  vento.ancorar("target")
+  local a = vento.andarLivre()
+  a.r = { tipo = tipo, em = agora, faltam = vento.extras[tipo], espera = agora + 1.6, ultimo = agora, num = {}, pulsos = {} }
+  local c, px, cor = cfg.windfury, vento.px, vento.cor(tipo)
+  a.preto:SetSize((c.lado + 8) * px, (c.lado + 8) * px)
+  a.filete:SetSize((c.lado + 4) * px, (c.lado + 4) * px)
+  a.icone:SetSize(c.lado * px, c.lado * px)
+  a.filete:SetColorTexture(cor[1], cor[2], cor[3], 1)
+  a.icone:SetTexture(c.icone[tipo])
+  a.luz:SetVertexColor(cor[1], cor[2], cor[3])
+  a.anel:SetVertexColor(vento.mix(cor[1], 1, 0.5), vento.mix(cor[2], 1, 0.5), vento.mix(cor[3], 1, 0.5))
+  a.luz:Show()
+  for _, lado in ipairs({ "esq", "dir" }) do
+    a.casa[lado].casa:Hide()
+    a.luzC[lado]:SetVertexColor(1, 0.75, 0.2)
+  end
+  vento.base:Show()
 end
 
--- um golpe fisico caiu no alvo: de quem e, pela ordem
-function vento.caiu(acao, marca, valor, escola)
-  if segredo(acao) or segredo(marca) or segredo(escola) or escola ~= 1 then return end
-  if acao ~= "WOUND" and not vento.falha[acao] then return end
+-- escreve o numero (ou a falha) na casa; o valor vai direto para o texto e nao fica guardado
+function vento.escrever(casa, n, tipo)
+  local c = cfg.windfury
+  local tamanho
+  if n.falha then
+    tamanho = c.falha
+  elseif tipo == "golpe" then
+    tamanho = n.crit and c.extra or c.golpe
+  else
+    tamanho = n.crit and c.critico or c.extra
+  end
+  n.cor = n.falha and c.cor.falha or vento.cor(tipo)
+  casa.texto:SetFont(vento.fonte, tamanho * vento.px, "THICKOUTLINE")
+  casa.texto:SetShadowOffset(0, -3 * vento.px)
+  if n.falha then
+    casa.texto:SetText(_G[n.falha] or n.falha)
+  elseif segredo(n.valor) and C_StringUtil and C_StringUtil.TruncateWhenZero then
+    casa.texto:SetFormattedText("%s", C_StringUtil.TruncateWhenZero(n.valor))
+  else
+    casa.texto:SetFormattedText("%s", n.valor)
+  end
+  n.valor = nil
+end
+
+-- a rajada aberta mais nova que ainda nao tem golpe: o golpe branco que deu o proc cai depois dele
+function vento.rajadaSemGolpe(agora)
+  local melhor
+  for _, a in ipairs(vento.andares) do
+    local r = a.r
+    if r and not r.forcado and not r.golpe and r.faltam > 0 and agora - r.em <= 1.6 and (not melhor or r.em > melhor.em) then melhor = r end
+  end
+  return melhor
+end
+
+function vento.golpe(n, h)
   local agora = GetTime()
-  vento.limpar(agora)
-  local magia, esperado, balanco = vento.magia, vento.esperados[1], vento.balancos[1]
-  local tipo
-  if magia and magia.em == agora and not magia.usada then -- Stormstrike bate no quadro em que sai
-    magia.usada, tipo = true, "magia"
-  elseif balanco and not (esperado and balanco > esperado.em) then
-    table.remove(vento.balancos, 1)
-    tipo = "golpe"
-  elseif esperado then
-    table.remove(vento.esperados, 1)
-    tipo = esperado.tipo
+  vento.ancorar(h.unit)
+  n.em = agora
+  local r = vento.rajadaSemGolpe(agora)
+  if r then
+    r.golpe, n.r = h, r
+    r.espera = math.max(r.espera, agora + 1.1)
+  else
+    n.sai = agora + cfg.windfury.sozinho
   end
-  vento.anotar("GOLPE " .. acao .. " " .. marca .. " " .. (tipo or "solto"))
-  if not tipo then return end
-  for _, e in ipairs(vento.esperados) do e.ate = math.max(e.ate, agora + 1.1) end
-  if tipo ~= "magia" and esperado then -- a rajada esta aberta: o golpe que a deu ou um extra dela
-    vento.mostrar(tipo, acao, marca, valor)
-  else -- guardado: o proc dele pode vir logo atras
-    vento.meuGolpe = { em = agora, tipo = tipo, acao = acao, marca = marca, valor = valor, magia = tipo == "magia" and magia or nil }
+  vento.g0 = n
+  vento.escrever(vento.casa0, n, "golpe")
+  vento.base:Show()
+end
+
+-- o extra vai para a rajada do golpe que o deu; sem ela, para a mais velha que ainda espera extra
+function vento.extra(n, h)
+  local agora = GetTime()
+  local alvo
+  for _, a in ipairs(vento.andares) do
+    local r = a.r
+    if r and not r.forcado and r.faltam > 0 then
+      if r.golpe == h.extraOf then alvo = a break end
+      if not alvo or r.em < alvo.r.em then alvo = a end
+    end
   end
+  if not alvo then return false end
+  local r = alvo.r
+  local lado = (r.tipo == "arma" and not r.num.esq) and "esq" or "dir"
+  if r.num[lado] then return false end
+  vento.ancorar(h.unit)
+  n.em = agora
+  r.num[lado] = n
+  r.faltam = r.faltam - 1
+  r.ultimo = agora
+  r.espera = math.max(r.espera, agora + 1.1)
+  r.pulsos[#r.pulsos + 1] = agora
+  vento.escrever(alvo.casa[lado], n, r.tipo)
+  vento.base:Show()
+  return true
+end
+
+-- troca de alvo: tudo sai depressa
+function vento.encerrar()
+  local agora = GetTime()
+  for _, a in ipairs(vento.andares) do
+    if a.r and not a.r.forcado then a.r.forcado = agora end
+  end
+  if vento.g0 and not vento.g0.forcado then vento.g0.forcado = agora end
+end
+
+---------------------------------------------------------------------------
+-- desenho: cada quadro e uma funcao do tempo, como no mock aprovado
+---------------------------------------------------------------------------
+
+-- alfa e subida (px) de algo que comeca a sair em 'fim'; nil quando ja saiu
+function vento.saida(t, fim, rapida)
+  if t <= fim then return 1, 0 end
+  local k = (t - fim) / (rapida and 0.15 or 0.26)
+  if k >= 1 then return nil end
+  return 1 - k * k, 14 * k * k
+end
+
+function vento.desenharNumero(casa, n, t, alfa)
+  local a = t - n.em
+  local L, M, S = vento.lim, vento.mix, vento.solta
+  local escala, quente, treme
+  if n.crit and not n.falha then
+    escala = a < 0.13 and M(1.55, 0.95, S(a / 0.13)) or M(0.95, 1, S((a - 0.13) / 0.11))
+    quente = 1 - L((a - 0.04) / 0.15)
+    treme = a < 0.17 and math.sin(a * 1000 / 13) * 3 * (1 - a / 0.17) or 0
+  else
+    escala = M(1.3, 1, S(a / 0.12))
+    quente = 1 - L(a / 0.13)
+    treme = 0
+  end
+  local cor, k = n.cor, quente * 0.7
+  casa.zoom:SetScale(escala)
+  casa.texto:SetTextColor(M(cor[1], 1, k), M(cor[2], 1, k), M(cor[3], 1, k))
+  casa.casa:SetPoint("CENTER", casa.pai, "CENTER", (casa.x + treme) * vento.px, casa.y * vento.px)
+  casa.casa:SetAlpha(L(a / 0.03) * alfa)
+  casa.casa:Show()
+end
+
+function vento.desenharRajada(a, r, t)
+  local alfa, sobe = vento.saida(t, vento.fim(r), r.forcado)
+  if not alfa then return false end
+  local L, M, S, px = vento.lim, vento.mix, vento.solta, vento.px
+  local i = t - r.em
+  a.quadro:SetPoint("CENTER", vento.base, "CENTER", 0, (a.y + math.min(8, 5 * i) + sobe) * px)
+  a.quadro:SetAlpha(alfa)
+  a.quadro:Show()
+  -- selo: entra de 1,6x, pulsa a cada extra; clarao e anel no proc
+  local pulso = 0
+  for _, p in ipairs(r.pulsos) do
+    if t >= p then pulso = math.max(pulso, 1 - L((t - p) / 0.18)) end
+  end
+  a.selo:SetScale(M(1.6, 1, S(i / 0.14)) + 0.12 * pulso)
+  a.selo:SetAlpha(L(i / 0.03))
+  local forca = math.max(0.75 * (1 - L(i / 0.28)), 0.6 * pulso)
+  local luz = 120 * (0.7 + 0.5 * forca) * px
+  a.luz:SetSize(luz, luz)
+  a.luz:SetAlpha(forca)
+  if i < 0.26 then
+    local s = 60 * M(0.8, 1.5, S(i / 0.26)) * px
+    a.anel:SetSize(s, s)
+    a.anel:SetAlpha(0.45 * (1 - i / 0.26))
+    a.anel:Show()
+  else
+    a.anel:Hide()
+  end
+  -- os extras, a faixa de vento que passa por tras de cada um e o clarao do critico
+  for lado, sinal in pairs(vento.lados) do
+    local n, casa = r.num[lado], a.casa[lado]
+    local d = n and t - n.em
+    if n then vento.desenharNumero(casa, n, t, 1) else casa.casa:Hide() end
+    local risco = a.risco[lado]
+    if d and d <= 0.24 then
+      risco:SetSize(180 * M(0.2, 1, S(d / 0.18)) * px, 24 * px)
+      risco:ClearAllPoints()
+      risco:SetPoint(sinal < 0 and "RIGHT" or "LEFT", a.quadro, "CENTER", sinal * 24 * px, 0)
+      risco:SetVertexColor(1, 0.93, 0.63)
+      risco:SetAlpha(0.8 * (1 - d / 0.24))
+      risco:Show()
+    else
+      risco:Hide()
+    end
+    local luzC = a.luzC[lado]
+    local f = (n and n.crit and not n.falha) and (d < 0.05 and d / 0.05 or 1 - L((d - 0.05) / 0.35)) or 0
+    if f > 0 then
+      local k = M(0.55, 1, S(d / 0.17))
+      luzC:SetSize(190 * k * px, 120 * k * px)
+      luzC:ClearAllPoints()
+      luzC:SetPoint("CENTER", a.quadro, "CENTER", sinal * 105 * px, 0)
+      luzC:SetAlpha(0.8 * f)
+      luzC:Show()
+    else
+      luzC:Hide()
+    end
+  end
+  return true
+end
+
+function vento.desenhar(t)
+  local vivo = false
+  for _, a in ipairs(vento.andares) do
+    if a.r then
+      if vento.desenharRajada(a, a.r, t) then vivo = true else vento.limparAndar(a) end
+    end
+  end
+  local g = vento.g0
+  if g then
+    local r = g.r
+    local fim, rapida = g.sai, false
+    if r then fim, rapida = vento.fim(r), r.forcado and true end
+    if g.forcado and g.forcado < fim then fim, rapida = g.forcado, true end
+    local alfa, sobe = vento.saida(t, fim, rapida)
+    if alfa then
+      vento.casa0.y = cfg.windfury.golpeY + math.min(8, 5 * (t - (r and r.em or g.em))) + sobe
+      vento.desenharNumero(vento.casa0, g, t, alfa)
+      vivo = true
+    else
+      vento.g0 = nil
+      vento.casa0.casa:Hide()
+    end
+  end
+  if not vivo then vento.base:Hide() end
+end
+
+---------------------------------------------------------------------------
+-- eventos, ligar e o comando
+---------------------------------------------------------------------------
+
+-- a luta acabou: se o BattleText nao avisou nenhum golpe branco, a rajada se cala e ele volta a mostrar
+function vento.conferir()
+  local b, o = vento.balancos, vento.ouvidos
+  vento.balancos, vento.ouvidos = 0, 0
+  if not vento.ativo() or b < 6 or o > 0 then return end
+  vento.mudo = true
+  vento.anotar("MUDO " .. b)
+  registrar("windfury: o BattleText nao avisou nenhum dos " .. b .. " golpes brancos da luta; ele volta a mostra-los")
+  msg("Windfury: BattleText stopped reporting your swings, so it shows them itself again (/reload tries once more)")
+  vento.ajustarBT()
 end
 
 function vento.evento(evento, ...)
@@ -2697,85 +3049,82 @@ function vento.evento(evento, ...)
     if not numeroLegivel(id) then return end
     local tipo = vento.tipoDoProc(id)
     if tipo then vento.proc(tipo) end
-  elseif evento == "UNIT_COMBAT" then
-    local _, acao, marca, valor, escola = ...
-    vento.caiu(acao, marca, valor, escola)
   elseif evento == "PLAYER_SWING" then
     local _, mao = ...
-    if not numeroLegivel(mao) or mao > 1 then return end
-    vento.balancos[#vento.balancos + 1] = GetTime()
-    vento.anotar("BALANCO " .. mao)
-    vento.ligarFrases()
-  elseif evento == "UNIT_SPELLCAST_SUCCEEDED" then
-    local _, _, id = ...
-    if not numeroLegivel(id) then return end
-    local ok, nome = pcall(nomeDaMagia, id)
-    if not ok or segredo(nome) then nome = nil end
-    local icone = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)
-    vento.magia = { em = GetTime(), nome = nome, icone = icone }
-    vento.anotar("MAGIA " .. id)
-  elseif evento == "COMBAT_LOG_MESSAGE" then
-    local texto, _, _, _, ordem = ...
-    if not segredo(ordem) and ordem == Enum.CombatLogMessageOrder.Oldest then return end -- historia repetida ao abrir a aba
-    vento.textos[#vento.textos + 1] = { em = GetTime(), texto = texto }
-    if #vento.textos > 12 then table.remove(vento.textos, 1) end
+    if numeroLegivel(mao) and mao <= 1 then vento.balancos = vento.balancos + 1 end
   elseif evento == "PLAYER_TARGET_CHANGED" then
-    vento.balancos, vento.esperados, vento.meuGolpe = {}, {}, nil
+    vento.encerrar()
+  elseif evento == "NAME_PLATE_UNIT_REMOVED" then
+    local unidade = ...
+    if not vento.placa or segredo(unidade) then return end
+    local ok, placa = pcall(C_NamePlate.GetNamePlateForUnit, unidade)
+    if not ok or placa ~= vento.placa then return end
+    if vento.base:IsShown() then vento.soltar() else vento.placa, vento.onde = nil, nil end
   elseif evento == "PLAYER_REGEN_DISABLED" then
-    vento.ligarFrases()
+    vento.balancos, vento.ouvidos = 0, 0
   elseif evento == "PLAYER_REGEN_ENABLED" then
-    vento.desligarFrases()
+    vento.conferir()
   end
 end
 
-vento.eventos = { "SPELL_UPDATE_COOLDOWN", "PLAYER_SWING", "COMBAT_LOG_MESSAGE", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }
-
 function vento.ligar(sim)
   UIForeverCharDB.windfury.desligado = not sim or nil
+  vento.ligado = sim and true or false
   local o = vento.ouvinte
   o:UnregisterAllEvents()
-  if not sim then vento.desligarFrases(); return end
-  for _, e in ipairs(vento.eventos) do o:RegisterEvent(e) end
-  o:RegisterUnitEvent("UNIT_COMBAT", "target")
-  o:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  vento.ajustarBT()
+  if not sim then
+    vento.encerrar()
+    return
+  end
+  for _, e in ipairs(vento.eventos) do pcall(o.RegisterEvent, o, e) end
 end
 
 function vento.preparar()
   local c = cfg.windfury
   local _, classe = UnitClass("player")
-  if vento.quadro or not (c and c.ligado) or classe ~= "SHAMAN" then return end
+  if vento.base or not (c and c.ligado) or classe ~= "SHAMAN" then return end
   UIForeverCharDB.windfury = UIForeverCharDB.windfury or {}
   vento.criar()
   vento.ouvinte = CreateFrame("Frame")
   vento.ouvinte:SetScript("OnEvent", function(_, evento, ...)
     local ok, erro = pcall(vento.evento, evento, ...)
-    if ok then return end
-    vento.erros = vento.erros + 1
-    registrar("windfury: erro em " .. evento .. ": " .. tostring(erro))
-    if vento.erros >= 3 then vento.ouvinte:UnregisterAllEvents() end
+    if not ok then vento.falhou(evento, erro) end
   end)
   vento.ligar(not UIForeverCharDB.windfury.desligado)
+  if not vento.gancho then registrar("windfury: sem o BattleText Forever a rajada fica desligada") end
   vento.anotar("INICIO " .. date("%Y-%m-%d %H:%M"))
 end
 
--- /uif wf: mostra um exemplo e deixa arrastar a coluna; /uif wf off e /uif wf on
+-- uma rajada de exemplo com numeros inventados, em cima do alvo ou do meio da tela
+function vento.exemplo()
+  for _, a in ipairs(vento.andares) do vento.limparAndar(a) end
+  vento.g0 = nil
+  vento.aviso = {}
+  local function golpe(valor, critico, de)
+    return { kind = "damage", school = 1, amount = valor, crit = critico, extraOf = de, unit = "target" }
+  end
+  local primeiro = golpe(145)
+  vento.proc("arma")
+  depois(0.18, function() vento.ouvir(nil, primeiro, "hit") end)
+  depois(0.50, function() vento.ouvir(nil, golpe(213, false, primeiro), "hit") end)
+  depois(0.75, function() vento.ouvir(nil, golpe(467, true, primeiro), "hit") end)
+  depois(1.31, function() vento.proc("totem") end)
+  depois(1.52, function() vento.ouvir(nil, golpe(188, false, {}), "hit") end)
+end
+
+-- /uif wf: uma rajada de exemplo; /uif wf off e /uif wf on
 function UIForever_Windfury(opcao)
-  if not vento.quadro then msg("the Windfury column is only for the Shaman"); return end
+  if not vento.base then msg("the Windfury burst is only for the Shaman"); return end
   if opcao == "off" or opcao == "on" then
     vento.ligar(opcao == "on")
-    msg("Windfury column " .. opcao)
+    msg("Windfury burst " .. opcao)
     return
   end
-  local q = vento.quadro
-  local abrir = not q.fundo:IsShown()
-  q.fundo:SetShown(abrir)
-  q:EnableMouse(abrir)
-  if not abrir then return end
-  vento.mostrar("golpe", "WOUND", "", 145)
-  vento.mostrar("arma", "WOUND", "", 213)
-  vento.mostrar("arma", "WOUND", "CRITICAL", 467)
-  vento.mostrar("totem", "WOUND", "", 188)
-  msg("drag the dark box where you want the Windfury numbers, then /uif wf again to lock it")
+  if not vento.gancho then msg("the Windfury burst needs BattleText Forever"); return end
+  if not vento.ativo() then msg("the Windfury burst is off (/uif wf on, or /reload)"); return end
+  vento.exemplo()
+  msg("a sample Windfury burst over your target (with no target, above the middle of the screen)")
 end
 
 ---------------------------------------------------------------------------
@@ -2808,6 +3157,9 @@ f:SetScript("OnEvent", function(_, evento, arg1)
     end
     UIForeverDB = UIForeverDB or {}
     UIForeverCharDB = UIForeverCharDB or {}
+    -- o BattleText carrega antes e so aplica as opcoes no login: da tempo de ajusta-las agora
+    local okB, erroB = pcall(vento.battletext)
+    if not okB then registrar("erro no battletext: " .. tostring(erroB)) end
     E = ElvUI and ElvUI[1]
     if E then
       local okT, erroT = pcall(registrarTagElite)
@@ -2867,8 +3219,12 @@ f:SetScript("OnEvent", function(_, evento, arg1)
       if not okM then registrar("erro no medidor: " .. tostring(erroM)) end
       local okA, erroA = pcall(prepararBarrasAtaque)
       if not okA then registrar("erro nas barras de ataque: " .. tostring(erroA)) end
+      if not vento.btFeito then
+        local okB, erroB = pcall(vento.battletext, true)
+        if not okB then registrar("erro no battletext: " .. tostring(erroB)) end
+      end
       local okV, erroV = pcall(vento.preparar)
-      if not okV then registrar("erro na coluna do Windfury: " .. tostring(erroV)) end
+      if not okV then registrar("erro na rajada do Windfury: " .. tostring(erroV)) end
       if (UIForeverCharDB.resumo or 0) > 0 then
         msg("layout do ElvUI aplicado (" .. UIForeverCharDB.resumo .. " ajustes).")
         UIForeverCharDB.resumo = 0

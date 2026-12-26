@@ -384,6 +384,9 @@ UIForeverConfig.teclas = {
   { "CTRL-X", "SITORSTAND" }, -- sentar e descer na agua (era o X); pedido do dono em 2026-11-05
 
   { "SHIFT-M", "UIFOREVER_MINIMAPA" },
+  -- "*" no botao de convite da janela de LFG (dono, 2026-12-25): o do teclado numerico e o do
+  -- Shift+8 (ABNT2)
+  { "NUMPADMULTIPLY", "UIFOREVER_CONVITE" }, { "SHIFT-8", "UIFOREVER_CONVITE" },
 
   -- Terceira barra (barra 4 do ElvUI, 0.8.0): Alt + as mesmas 12 teclas, na mesma
   -- ordem das barras 1 e 3, para cada coluna da tela ser uma tecla fisica (decisao do
@@ -794,19 +797,35 @@ UIForeverConfig.barrasAtaque = {
 
 -- 20. Windfury em coluna propria, so no xama (0.19.0, dono, 2026-12-25: "os tres batem na mesma
 -- hora, os numeros sao meio que consumidos (...) e nem consigo ver a proveniencia disso").
--- UIForever.lua, secao 20. A cada proc, o golpe que o deu e os golpes extras aparecem um embaixo do
--- outro, parados, com a origem: Hit ou a magia, Windfury (a arma), Windfury Totem. Os numeros da
--- Blizzard em cima do bicho continuam como sao.
--- x, y: canto de cima da coluna, a partir do centro da tela (no jogo: /uif wf e arrastar).
--- segura: segundos de cada linha na tela; linhas: quantas cabem; altura: de cada uma;
--- numero, critico, rotulo, frase: tamanhos de letra.
--- frases: quando usar as linhas do combat log no lugar dos numeros grandes. "grupo" (padrao): so em
--- grupo, porque ali o jogo nao diz de quem e cada numero no alvo; "sempre" ou "nunca".
--- Desligar: ligado = false e /reload, ou /uif wf off.
+-- UIForever.lua, secao 20. A Rajada: a cada proc do Windfury, em cima da placa do alvo, um selo com o
+-- icone da origem e os golpes extras dele (arma em dourado, um de cada lado; totem em azul-gelo, a
+-- direita), e embaixo o golpe branco. Quem diz de quem e cada golpe e o BattleText Forever, que no
+-- xama mostra o resto do texto de combate e esconde os numeros do jogo; nos outros personagens ele
+-- fica desligado. Sem o BattleText a rajada nao liga.
+-- Medidas em pixels da tela (o desenho foi aprovado em 2560x1440); o codigo converte pela escala da UI.
+-- golpe, extra, critico, falha: tamanho da letra do golpe branco, do extra, do extra critico e da
+--   palavra de falha (Dodge, Parry...); o golpe branco critico usa o tamanho do extra.
+-- golpeY: altura do golpe branco acima do topo da barra de vida da placa; andares: a das rajadas
+--   (a primeira usa o andar de baixo; um proc antes de a anterior sair sobe um andar).
+-- lado: o icone do selo; segura: segundos na tela depois do ultimo golpe da rajada; sozinho: os do
+--   golpe branco sem proc; fixo: sem placa na tela, a altura acima do meio da tela.
+-- fonte: o nome da fonte no LibSharedMedia (a do ElvUI). battletext = false: o UIForever nao mexe no
+--   BattleText (e a rajada fica sem os golpes brancos dele).
+-- Desligar: ligado = false e /reload, ou /uif wf off (o BattleText volta a mostrar os golpes brancos).
 UIForeverConfig.windfury = {
   ligado = true,
-  x = 210, y = 150,
-  segura = 3, linhas = 8, altura = 34,
-  numero = 24, critico = 34, rotulo = 14, frase = 16,
-  frases = "grupo",
+  battletext = true,
+  golpe = 32, extra = 44, critico = 62, falha = 26,
+  golpeY = 74, andares = { 132, 192, 252 },
+  lado = 34,
+  segura = 1.25, sozinho = 0.9,
+  fixo = 200,
+  fonte = "Expressway",
+  icone = { arma = "Interface\\Icons\\INV_Mace_04", totem = 136114 },
+  cor = {
+    golpe = { 1, 1, 1 },
+    arma = { 1, 0.847, 0.22 },     -- #FFD838
+    totem = { 0.451, 0.929, 1 },   -- #73EDFF
+    falha = { 0.75, 0.75, 0.75 },
+  },
 }

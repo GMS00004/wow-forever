@@ -80,6 +80,7 @@ GuiaForeverTeclas = {
     { g = "Other keys", k = "Ctrl+R", tecla = "CTRL-R", n = 1, f = "you", s = "reply to whisper" },
     { g = "Other keys", k = "Ctrl+V", tecla = "CTRL-V", n = 1, f = "you", s = "nameplates on / off" },
     { g = "Other keys", k = "Shift+M", tecla = "SHIFT-M", n = 1, f = "you", s = "big minimap on / off" },
+    { g = "Other keys", k = "Shift+8 (*)", tecla = "SHIFT-8", n = 1, f = "you", s = "Group Finder: invite or refresh (numpad * too)" },
     { g = "Other keys", k = "J", tecla = "J", n = 1, f = "you", s = "this guide" },
     -- barra 6, sem tecla
     { g = "Click only (bar 6)", k = "bar 6", n = 1, f = "Naowh", s = "Track Beasts" },
@@ -140,6 +141,7 @@ GuiaForeverTeclas = {
     { g = "Other keys", k = "Ctrl+R", tecla = "CTRL-R", n = 1, f = "you", s = "reply to whisper" },
     { g = "Other keys", k = "Ctrl+V", tecla = "CTRL-V", n = 1, f = "you", s = "nameplates on / off" },
     { g = "Other keys", k = "Shift+M", tecla = "SHIFT-M", n = 1, f = "you", s = "big minimap on / off" },
+    { g = "Other keys", k = "Shift+8 (*)", tecla = "SHIFT-8", n = 1, f = "you", s = "Group Finder: invite or refresh (numpad * too)" },
     { g = "Other keys", k = "J", tecla = "J", n = 1, f = "you", s = "this guide" },
   },
   -- Rurik Thunderfist (Shaman Enhancement), 2026-12-18: mapa aprovado pelo dono, montado da rotacao do
@@ -191,6 +193,7 @@ GuiaForeverTeclas = {
     { g = "Other keys", k = "Ctrl+G", tecla = "CTRL-G", n = 1, f = "you", s = "ping: tap for a quick ping, hold for the wheel" },
     { g = "Other keys", k = "Ctrl+V", tecla = "CTRL-V", n = 1, f = "you", s = "nameplates on / off" },
     { g = "Other keys", k = "Shift+M", tecla = "SHIFT-M", n = 1, f = "you", s = "big minimap on / off" },
+    { g = "Other keys", k = "Shift+8 (*)", tecla = "SHIFT-8", n = 1, f = "you", s = "Group Finder: invite or refresh (numpad * too)" },
     { g = "Other keys", k = "J", tecla = "J", n = 1, f = "you", s = "this guide" },
     { g = "Other keys", k = "bottom bar", n = 40, f = "Nizar GG", s = "Rage of the Farseer (talent; no key there: Mouse 4 is the last button of your third bar)" },
   },
