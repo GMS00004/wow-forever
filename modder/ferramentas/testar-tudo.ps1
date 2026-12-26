@@ -2,6 +2,7 @@
 # bancadas dos addons em Node e os testes das ferramentas de preço. É o mesmo comando do CI.
 # Uso: testar-tudo.ps1 [-Rapido] [-So powershell|node]
 #   -Rapido  pula a matriz das incógnitas do CentralForever (rodar-central.mjs --matriz, uns dois minutos)
+#            e os mutantes das bancadas da UIForever (uiforever\rodar.mjs --mutantes, uns 30 segundos)
 #   -So      roda só um dos dois grupos
 # Precisa do Node 20 ou mais novo e de "npm ci" em ferramentas\guia. As checagens que leem a lista da API do Forever
 # rodam se ferramentas\guia\api-forever existir (node ferramentas\guia\baixar-api-forever.mjs); as que precisam de
@@ -104,6 +105,8 @@ if ($So -ne 'powershell') {
         (New-Checagem 'bancada-central-matriz' $Guia @('rodar-central.mjs', '--matriz') 'api'),
         (New-Checagem 'bancada-central-auto' $Guia @('rodar-central.mjs', '--autoteste') 'api'),
         (New-Checagem 'doc-blizzard' $Guia @('conferir-doc.mjs') 'doc'),
+        (New-Checagem 'bancada-UIForever' $Guia @('uiforever\rodar.mjs')),
+        (New-Checagem 'mutantes-UIForever' $Guia @('uiforever\rodar.mjs', '--mutantes')),
         (New-Checagem 'janela-GuiaForever' $Guia @('rodar-janela.mjs', '--estrito', '--abrir', '--desenhar')),
         (New-Checagem 'notas-GuiaForever' $Guia @('testar-notas.mjs')),
         (New-Checagem 'grind-GuiaForever' $Guia @('grind\testar-grind.mjs')),
@@ -131,7 +134,7 @@ if ($So -ne 'powershell') {
         (New-Checagem 'pregao-receitas' $Pregao @('testes\checar-receitas.mjs') 'dados:receitas-lw.json')
     )
     foreach ($c in $lista) {
-        if ($Rapido -and $c.Nome -eq 'bancada-central-matriz') { Skip-Checagem $c.Nome 'pulada com -Rapido'; continue }
+        if ($Rapido -and $c.Nome -in @('bancada-central-matriz', 'mutantes-UIForever')) { Skip-Checagem $c.Nome 'pulada com -Rapido'; continue }
         if ($c.Precisa -eq 'api' -and -not (Test-Path -LiteralPath (Join-Path $Api 'GlobalAPI.lua'))) {
             Skip-Checagem $c.Nome 'sem a lista da API (rode node baixar-api-forever.mjs em ferramentas\guia)'; continue
         }
