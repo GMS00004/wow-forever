@@ -202,6 +202,22 @@ Pendência: a documentação não dá a faixa de `duration`. O dono leu o índic
 durações de 2 h, 8 h e 24 h, lidas no jogo pela sonda S0 do PregaoForever em 2026-11-16, não foi confirmada. Antes de
 postar com `duration`, confirmar no cliente.
 
+## 3h. Janela de LFG: busca e convite (2026-12-25, para a UIForever 0.18.0)
+
+- **A busca pede clique ou tecla:** `C_LFGList.Search(categoryID, filter, preferredFilters, languageFilter, searchCrossFactionListings, advancedFilter, activityIDsFilter)` leva `HasRestrictions = true` (`LFGListInfoDocumentation.lua`, espelho `Ketho/wow-ui-source-forever`, build 71427). `[página]` No registro do Forever Guide no cliente do dono (build 71619), três buscas saídas do clique no botão de um addon responderam em uns 0,4 s, e uma chamada sem clique deu `ADDON_ACTION_BLOCKED` e ficou sem resposta. `[local]`
+- **Convite:** `C_PartyInfo.InviteUnit(targetName)` não leva `HasRestrictions`, só `RequiresValidInviteTarget`. `[página]`
+- **Eventos:** `LFG_LIST_SEARCH_RESULTS_RECEIVED` e `LFG_LIST_SEARCH_FAILED(reason)`. Durante a busca, `GetSearchResultInfo` dos anúncios antigos devolve nil. `[página]` e `[local]`
+- **Espera entre buscas:** o Forever Guide 1.39.24 segura 5 s entre duas buscas (`LFG\Search.lua`). O limite do servidor não foi medido; a UIForever anota o motivo quando uma busca é recusada. `[local]`
+- **Janela da Blizzard:** `LFGBrowse_DoSearch` não faz nada enquanto `LFGBrowseFrame.searching` for verdadeiro, e uma busca bloqueada deixa esse campo ligado até a próxima resposta. Um addon chama `C_LFGList.Search` direto, sem escrever nesse campo. `[página]`
+
+## 3i. Números de golpe e procs em combate (2026-12-25, para a UIForever 0.19.0)
+
+- **O golpe no alvo:** `UNIT_COMBAT(unitTarget, event, flagText, amount, schoolMask)` só tem o `amount` secreto (`SecretValue = true`, `UnitDocumentation.lua`, espelho Ketho); ação, crítico e escola são legíveis. O valor pode ir direto a `FontString:SetText` ou `SetFormattedText`. Não diz quem bateu nem com o quê. `[página]` O BattleText Forever (`severd8/battletextforever`, MIT, 1.69.0 de 2026-12-23) mostra os números assim. `[página]`
+- **Tempos reais do Windfury** (registros de jogadores nas issues 25, 27 e 28 do BattleText): o golpe branco cai 0,2 a 1,5 s depois do `PLAYER_SWING`; o Stormstrike, no quadro do `UNIT_SPELLCAST_SUCCEEDED`; os golpes extras, 0,2 a 0,9 s depois do golpe que os deu, sem `PLAYER_SWING`. `[página]`
+- **O proc tem nome:** `SPELL_UPDATE_COOLDOWN(spellID)` traz o id do golpe extra, legível: 439440 no Windfury Weapon e 10610 no Windfury Totem (medidos pelo autor do ShamanPower em 2026-11-17; a lista dos outros ranks está em `ShamanPower_WindfuryProc.lua`). O evento é `UniqueEvent`. O Windfury Weapon tem recarga interna de 1,5 s. `[local]` (código do addon)
+- **As linhas do combat log podem ser mostradas, não lidas:** `COMBAT_LOG_MESSAGE(message, r, g, b, order)` entrega a linha pronta num texto protegido por `|K`, com nome da magia, valor e crítico, no quadro do golpe. `order` igual a `Oldest` é história repetida. As linhas seguem o filtro escolhido na aba Combat Log ("My actions" manda só as do jogador) e param quando a aba se fecha; `C_CombatLog.SetFilteredEventsEnabled(true)` as liga de novo e é permitido a addon. `[página]` (`DEVNOTES.md` do BattleText, confirmado em jogo pelo autor em 2026-11-18)
+- **Nunca chamar `C_CombatLog.ApplyFilterSettings` de um addon:** é bloqueada, e o filtro pela metade faz o processador do log dar erro a cada evento até o `/reload`. `[página]` (mesma fonte)
+
 ## 4. Fluxo de desenvolvimento
 
 1. Editar em `addons-proprios\<Nome>` (modelo em `addons-proprios\_modelo\Modelo`; instruções em `addons-proprios\LEIA-ME.md`).
