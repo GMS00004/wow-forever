@@ -179,17 +179,20 @@ GuiaForeverTeclas = {
     { g = "Bar 2 and mouse", k = "X", tecla = "X", n = 22, f = "Nizar GG", rot = "X", id = 2870, s = "Cure Disease" },
     { g = "Bar 2 and mouse", k = "V", tecla = "V", n = 1, f = "RestedXP", rot = "V", icone = "Interface\\Icons\\INV_Misc_Map_01",
       s = "RXPTargeting: targets the NPC or mob of the current RestedXP step" },
-    { g = "Bar 2 and mouse", k = "Mouse 4 (side)", tecla = "BUTTON4", n = 40, f = "Nizar GG", rot = "M4", id = 425336, s = "Rage of the Farseer (talent)" },
+    { g = "Bar 2 and mouse", k = "Mouse 4 (side)", tecla = "BUTTON4", n = 1, f = "you", rot = "M4", icone = "Interface\\Icons\\INV_Misc_QuestionMark",
+      s = "last button of your third bar" },
     -- outras teclas
     { g = "Other keys", k = "A / D", n = 1, f = "you", s = "strafe left / right" },
     { g = "Other keys", k = "Ctrl+X", tecla = "CTRL-X", n = 1, f = "you", s = "sit / stand (moves down in water)" },
-    { g = "Other keys", k = "Ctrl + main bar keys", n = 1, f = "you", s = "third bar, yours to fill (Ctrl+1 to Ctrl+6, Ctrl+Q, E, R, F, T, G)" },
+    { g = "Other keys", k = "Ctrl + main bar keys", n = 1, f = "you", s = "third bar, yours to fill (Ctrl+1 to Ctrl+6, Ctrl+Q, E, R, F, T; the last button is Mouse 4)" },
     { g = "Other keys", k = "Alt + main bar keys", n = 1, f = "you", s = "fourth bar, yours to fill" },
     { g = "Other keys", k = "bottom bar", n = 32, f = "Naowh", s = "Chain Lightning (no key there: drag it to the third bar)" },
     { g = "Other keys", k = "Ctrl+Shift+R", tecla = "CTRL-SHIFT-R", n = 1, f = "you", s = "reply to whisper" },
+    { g = "Other keys", k = "Ctrl+G", tecla = "CTRL-G", n = 1, f = "you", s = "ping: tap for a quick ping, hold for the wheel" },
     { g = "Other keys", k = "Ctrl+V", tecla = "CTRL-V", n = 1, f = "you", s = "nameplates on / off" },
     { g = "Other keys", k = "Shift+M", tecla = "SHIFT-M", n = 1, f = "you", s = "big minimap on / off" },
     { g = "Other keys", k = "J", tecla = "J", n = 1, f = "you", s = "this guide" },
+    { g = "Other keys", k = "bottom bar", n = 40, f = "Nizar GG", s = "Rage of the Farseer (talent; no key there: Mouse 4 is the last button of your third bar)" },
   },
 }
 

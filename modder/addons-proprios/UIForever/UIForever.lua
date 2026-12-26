@@ -199,6 +199,40 @@ end
 
 local teclasPendentes = false
 
+-- Teclas do dono (0.17.0): o que ele troca no jogo (no /kb do ElvUI ou no menu) vence o plano.
+-- No logout, a tecla que nao esta mais como o UIForever a deixou vai para
+-- UIForeverCharDB.teclasDono (comando, ou "NONE" se ele soltou), e o login seguinte a usa no
+-- lugar do plano. Voltar ao comando do plano, ou /uif keys reset, desfaz.
+local teclasPostas -- { conjunto, plano = { tecla = comando }, tem = { tecla = acao }, antes = { tecla = acao } }
+local TETO_TECLAS_DONO = 20 -- mais trocas que isto de uma vez e "Reset to Default", nao escolha
+
+local function anotarTeclasDono()
+  local p = teclasPostas
+  if not (p and GetBindingAction) then return end
+  if ((GetCurrentBindingSet and GetCurrentBindingSet()) or 1) ~= p.conjunto then return end
+  local mudou, n = {}, 0
+  for tecla, posta in pairs(p.tem) do
+    local agora = GetBindingAction(tecla) or ""
+    -- voltar ao que era antes do login pode ser o servidor devolvendo as teclas velhas: nao conta
+    -- (a volta ao comando do plano conta sempre: so apaga a nota)
+    local noPlano = (agora ~= "" and agora or "NONE") == p.plano[tecla]
+    if agora ~= posta and (noPlano or agora ~= p.antes[tecla]) then mudou[tecla] = agora; n = n + 1 end
+  end
+  if n == 0 then return end
+  if n > TETO_TECLAS_DONO then
+    registrar("teclas: " .. n .. " diferentes de uma vez; parece volta ao padrao, nao anotadas")
+    return
+  end
+  UIForeverCharDB.teclasDono = UIForeverCharDB.teclasDono or {}
+  for tecla, agora in pairs(mudou) do
+    local comando = agora ~= "" and agora or "NONE"
+    if comando == p.plano[tecla] then comando = nil end
+    UIForeverCharDB.teclasDono[tecla] = comando
+    p.tem[tecla] = agora
+    registrar("tecla do dono: " .. tecla .. " = " .. (comando or "volta ao plano"))
+  end
+end
+
 local function aplicarTeclas()
   if emCombate() then teclasPendentes = true; return end
   teclasPendentes = false
@@ -206,20 +240,28 @@ local function aplicarTeclas()
     registrar("API de teclas indisponivel")
     return
   end
+  anotarTeclasDono() -- segunda passada na mesma sessao: guarda antes de regravar
   local n, falhas = 0, {}
+  local dono = UIForeverCharDB.teclasDono or {}
   local lista = comClasse(cfg.teclas, cfg.teclasClasse)
   -- tecla que so outra classe usa e ficou no conjunto da conta: solta (0.16.0)
   local minhas = {}
   for _, par in ipairs(lista) do minhas[par[1]] = true end
   for _, pares in pairs(cfg.teclasClasse or {}) do
     for _, par in ipairs(pares) do
-      if not minhas[par[1]] and GetBindingAction(par[1]) == par[2] then
+      if not minhas[par[1]] and (dono[par[1]] or GetBindingAction(par[1]) == par[2]) then
+        minhas[par[1]] = true
         lista[#lista + 1] = { par[1], "NONE" }
       end
     end
   end
+  local postas = { conjunto = (GetCurrentBindingSet and GetCurrentBindingSet()) or 1, plano = {}, tem = {}, antes = {} }
   for _, par in ipairs(lista) do
-    local tecla, comando = par[1], par[2]
+    postas.plano[par[1]] = par[2]
+    postas.antes[par[1]] = GetBindingAction(par[1]) or ""
+  end
+  for _, par in ipairs(lista) do
+    local tecla, comando = par[1], dono[par[1]] or par[2]
     if comando == "NONE" then
       -- tecla solta (0.14.0): tira o que o jogo poe nela por padrao, como o "bind = NONE"
       -- do bindings-cache; SetBinding sem comando desfaz a tecla
@@ -232,6 +274,11 @@ local function aplicarTeclas()
       if GetBindingAction(tecla) == comando then n = n + 1 else falhas[#falhas + 1] = tecla end
     end
   end
+  for tecla in pairs(postas.plano) do
+    postas.tem[tecla] = GetBindingAction(tecla) or ""
+    if postas.tem[tecla] == postas.antes[tecla] then postas.antes[tecla] = nil end
+  end
+  teclasPostas = postas
   if n > 0 then
     local conjunto = (GetCurrentBindingSet and GetCurrentBindingSet()) or 1
     SaveBindings(conjunto)
@@ -647,21 +694,49 @@ local function quemEstaAqui()
   end
 end
 
+-- /uif keys: as teclas que o dono trocou neste personagem; /uif keys reset: volta ao plano.
+local function teclasDoDono(opcao)
+  if opcao == "reset" then
+    if emCombate() then msg("not in combat"); return end
+    anotarTeclasDono()
+    UIForeverCharDB.teclasDono = nil
+    teclasPostas = nil
+    aplicarTeclas()
+    msg("keys back to the plan on this character")
+    return
+  end
+  anotarTeclasDono()
+  local linhas = {}
+  for tecla, comando in pairs(UIForeverCharDB.teclasDono or {}) do
+    linhas[#linhas + 1] = tecla .. " = " .. (comando == "NONE" and "nothing" or comando)
+  end
+  table.sort(linhas)
+  if #linhas == 0 then
+    msg("no key changed by you on this character. To change one: /kb, mouse over a button, press the key or mouse button, Save.")
+  else
+    msg("your keys on this character: " .. table.concat(linhas, ", ") .. ". /uif keys reset goes back to the plan.")
+  end
+end
+
 SLASH_UIFOREVER1 = "/uif"
 SLASH_UIFOREVER2 = "/uiforever"
 SlashCmdList.UIFOREVER = function(texto)
-  local comando = string.lower(string.match(texto or "", "^%s*(%S*)") or "")
+  local comando, opcao = string.match(string.lower(texto or ""), "^%s*(%S*)%s*(%S*)")
   if comando == "bars" then
     aplicarLayout()
   elseif comando == "meter" then
     UIForever_RefazerMedidor()
   elseif comando == "hud" then
     UIForever_AlternarHUD()
+  elseif comando == "keys" then
+    teclasDoDono(opcao)
+  elseif comando == "wf" then
+    UIForever_Windfury(opcao)
   elseif comando == "quem" then
     local ok, erro = pcall(quemEstaAqui)
     if not ok then msg("erro: " .. tostring(erro)) end
   else
-    msg("commands: /uif bars (apply the class button layout once), /uif meter (damage meter windows back to the corner, side by side), /uif hud (hide or show the HUD, same as Ctrl+H), /uif quem (which frame is under the mouse)")
+    msg("commands: /uif bars (apply the class button layout once), /uif meter (damage meter windows back to the corner, side by side), /uif hud (hide or show the HUD, same as Ctrl+H), /uif keys (the keys you changed with /kb; /uif keys reset goes back to the plan), /uif wf (Shaman: show and move the Windfury numbers; /uif wf off turns them off), /uif quem (which frame is under the mouse)")
   end
 end
 
@@ -1556,10 +1631,20 @@ end
 --     ainda faltam no grupo; marca que o grupo ja preencheu nao vale. Raide ou anuncio que nao
 --     e de dungeon nao tem conta de papeis: vale so o painel, ou qualquer papel sem marca.
 --     Grupo cheio nao convida (o convite a mais viraria raide).
+--     Numa dungeon, enquanto faltar tank ou healer, o dano espera (0.18.0): e o papel que
+--     sobra na lista, e convida-lo antes nunca deixaria o botao refazer a busca.
 --   Escolha na mao (clique direito): um papel ou uma classe, ate o proximo login.
 -- O Min e o Max de nivel do painel do Forever Guide valem nos dois casos.
+--
+-- Refazer a busca (0.18.0, dono, 2026-12-25: "quando eu clicasse, ele desse reload e, ja
+-- apertando a tecla novamente, fizesse o convite do tanque"): sem ninguem que sirva, o mesmo
+-- clique refaz a busca. Cada clique faz uma coisa so, buscar ou convidar. C_LFGList.Search pede
+-- clique ou tecla de verdade (HasRestrictions; sem isso o jogo bloqueia), entao nao ha busca por
+-- timer nem busca com convite no mesmo clique. Entre duas buscas passam
+-- UIForeverConfig.convite.entreBuscas segundos, a mesma espera do Forever Guide.
+-- Com o Forever Guide, a busca sai pelo botao dele (idiomas marcados e registro dele).
 
-local convite = { botao = nil, convidados = {}, havia = {} }
+local convite = { botao = nil, convidados = {}, havia = {}, ultimaBusca = -math.huge, buscando = false }
 -- valor da API, rotulo, chave em lfgRoles, quantos uma dungeon pede
 local PAPEIS = {
   { "TANK", "Tank", "tank", 1 }, { "HEALER", "Healer", "healer", 1 }, { "DAMAGER", "Damage", "dps", 3 },
@@ -1657,7 +1742,10 @@ function convite.procurados()
       if marcados[p[1]] == true then pedidos[#pedidos + 1] = p end
     end
   end
-  return #pedidos > 0 and pedidos or faltam, false
+  local procura = #pedidos > 0 and pedidos or faltam
+  -- o dano e o ultimo de PAPEIS: com tank ou healer na lista, ele sai
+  if dungeon and #procura > 1 and procura[#procura][1] == "DAMAGER" then procura[#procura] = nil end
+  return procura, false
 end
 
 function convite.temPapel(membro, p)
@@ -1754,6 +1842,48 @@ function convite.avisar(lista)
   pcall(PlaySound, (SOUNDKIT and SOUNDKIT.READY_CHECK) or 8960)
 end
 
+-- categoria escolhida na janela (0 ou nil = nenhuma: a Blizzard tambem nao busca)
+function convite.categoria()
+  local menu = LFGBrowseFrame and LFGBrowseFrame.CategoryDropdown
+  local id = menu and menu.GetValue and menu:GetValue()
+  return type(id) == "number" and id > 0 and id or nil
+end
+
+-- segundos ate poder buscar de novo
+function convite.esperar()
+  local entre = (cfg.convite and cfg.convite.entreBuscas) or 5
+  return math.max(0, math.ceil(entre - (GetTime() - convite.ultimaBusca)))
+end
+
+-- a resposta costuma vir em meio segundo; sem resposta, o botao se solta em 10 s
+function convite.emBusca()
+  return convite.buscando and GetTime() - convite.ultimaBusca < 10
+end
+
+-- o que o botao mostra sem ninguem para convidar, e se o clique refaz a busca
+function convite.semNinguem(quem)
+  if not convite.categoria() then return "Pick a category first", false end
+  if emCombate() then return "No " .. quem .. " (in combat)", false end
+  local falta = convite.esperar()
+  if falta > 0 then return "No " .. quem .. ", wait " .. falta .. "s", false end
+  return "Refresh: no " .. quem, true
+end
+
+-- uma busca, so dentro do clique (ou tecla) do dono. O gancho em C_LFGList.Search anota a hora
+function convite.buscar()
+  local id = convite.categoria()
+  if not id or emCombate() or convite.emBusca() or convite.esperar() > 0 then return end
+  local antes = convite.ultimaBusca
+  local guia = _G.ForeverGuideLFGRefreshButton
+  if guia and guia:IsVisible() and guia:IsEnabled() then pcall(guia.Click, guia) end
+  if convite.ultimaBusca ~= antes then return end
+  -- sem o Forever Guide: os mesmos argumentos do LFGBrowse_DoSearch, sem escrever na janela da Blizzard
+  local atividades = {}
+  for i, a in ipairs(LFGBrowseFrame.ActivityDropdown.selectedValues) do atividades[i] = a end
+  if #atividades == 0 then atividades = LFGUtil_GetFilteredActivities(id) end
+  C_LFGList.Search(id, 0, 0, nil, false, nil, atividades)
+end
+
 function convite.dica(b)
   local e = convite.escolha()
   GameTooltip:SetOwner(b, "ANCHOR_TOP")
@@ -1763,7 +1893,7 @@ function convite.dica(b)
     local quem = cheio and "nobody, the group is full" or convite.rotulo(papeis)
     GameTooltip:AddLine((e.tipo == "auto" and "Auto, looking for: " or "Your choice: ") .. quem .. convite.rotuloNivel(), 1, 0.82, 0)
   end
-  GameTooltip:AddLine("Left click: one invite per click.", 1, 1, 1)
+  GameTooltip:AddLine("Left click: invites the player shown; with nobody, refreshes the list.", 1, 1, 1)
   GameTooltip:AddLine("Right click: Auto, a role or a class.", 1, 1, 1)
   GameTooltip:Show()
 end
@@ -1771,7 +1901,11 @@ end
 function convite.atualizar()
   local b = convite.botao
   if not (b and b:IsVisible()) then return end
-  b.proximo, b.papel = nil, nil
+  b.proximo, b.papel, b.refaz = nil, nil, false
+  if convite.emBusca() then
+    b:SetText("Searching...")
+    return
+  end
   local ok, papeis, cheio, lista = pcall(function()
     local p, c = convite.procurados()
     return p, c, c and {} or convite.candidatos(p)
@@ -1789,7 +1923,10 @@ function convite.atualizar()
   if cheio then
     b:SetText("Group full")
   elseif #lista == 0 then
-    b:SetText("No " .. convite.rotulo(papeis) .. convite.rotuloNivel() .. " listed")
+    local texto
+    texto, b.refaz = convite.semNinguem(convite.rotulo(papeis) .. convite.rotuloNivel())
+    b:SetText(texto)
+    if b.refaz and b:GetTextWidth() > b:GetWidth() - 12 then b:SetText("Refresh the list") end
   else
     local p = lista[1]
     b.proximo, b.papel = p.nome, p.papel
@@ -1835,6 +1972,32 @@ function convite.menu(dono)
   if PAPEIS[proximo] then convite.definir("papel", PAPEIS[proximo][1]) else convite.definir("auto") end
 end
 
+-- um clique (ou tecla), uma acao: convidar quem o botao mostra ou, sem ninguem, refazer a busca
+function convite.apertar()
+  local b = convite.botao
+  convite.atualizar() -- recalcula na hora do clique
+  local nome, papel = b.proximo, b.papel
+  if nome then
+    convite.convidados[nome] = GetTime()
+    local ok, erro = pcall(C_PartyInfo.InviteUnit, nome)
+    registrar("convite: " .. papel .. (ok and " enviado" or (" erro " .. tostring(erro))))
+  elseif b.refaz then
+    local ok, erro = pcall(convite.buscar)
+    if not ok then registrar("convite: erro na busca: " .. tostring(erro)) end
+  end
+  convite.atualizar()
+end
+
+-- tecla do menu do jogo (Bindings.xml): so com a janela de LFG aberta
+function UIForever_Convite()
+  local b = convite.botao
+  if b and b:IsVisible() then
+    convite.apertar()
+  elseif UIErrorsFrame then
+    UIErrorsFrame:AddMessage("Open the Group Finder first", 1, 0.82, 0)
+  end
+end
+
 local function instalarConvite()
   if convite.botao or not UIForeverDB or not (cfg.convite and cfg.convite.ligado) then return end
   local quadro = _G.LFGBrowseFrame
@@ -1850,13 +2013,20 @@ local function instalarConvite()
   end
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:SetScript("OnClick", function(self, botao)
-    if botao == "RightButton" then convite.menu(self); return end
-    convite.atualizar() -- recalcula na hora do clique
-    local nome, papel = self.proximo, self.papel
-    if not nome then return end
-    convite.convidados[nome] = GetTime()
-    local ok, erro = pcall(C_PartyInfo.InviteUnit, nome)
-    registrar("convite: " .. papel .. (ok and " enviado" or (" erro " .. tostring(erro))))
+    if botao == "RightButton" then convite.menu(self) else convite.apertar() end
+  end)
+  -- toda busca conta (a do botao da Blizzard e a do Forever Guide tambem)
+  hooksecurefunc(C_LFGList, "Search", function()
+    convite.ultimaBusca, convite.buscando = GetTime(), true
+  end)
+  pcall(b.RegisterEvent, b, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+  pcall(b.RegisterEvent, b, "LFG_LIST_SEARCH_FAILED")
+  b:SetScript("OnEvent", function(_, evento, motivo)
+    convite.buscando = false
+    if evento == "LFG_LIST_SEARCH_FAILED" then
+      convite.ultimaBusca = GetTime() -- recusada: espera de novo antes da proxima
+      registrar("convite: busca recusada: " .. (simples(motivo) and tostring(motivo) or "secreto"))
+    end
     convite.atualizar()
   end)
   b:SetScript("OnEnter", convite.dica)
@@ -2265,6 +2435,350 @@ local function prepararBarrasAtaque()
 end
 
 ---------------------------------------------------------------------------
+-- 20. Windfury em coluna propria, so no xama (0.19.0, pedido do dono em 2026-12-25)
+---------------------------------------------------------------------------
+-- "os tres batem na mesma hora, os numeros sao meio que consumidos (...) e nem consigo ver a
+-- proveniencia disso". Cada golpe da rajada ganha uma linha parada, com a origem ao lado.
+-- O que o jogo entrega (registros reais do BattleText Forever, issues 25, 27 e 28):
+--   o proc vem com o nome no SPELL_UPDATE_COOLDOWN (ids medidos pelo ShamanPower), no quadro do golpe
+--     que o deu; os numeros caem depois: o golpe branco em 0,2 a 1,5 s, os extras 0,2 a 0,9 s atras;
+--   UNIT_COMBAT traz o golpe no alvo, com o valor secreto: ele vai do evento direto para o
+--     SetFormattedText, sem conta, comparacao nem copia legivel. Nao diz de quem foi o golpe.
+-- Sozinho: numeros grandes, casados pela ordem de queda. Em grupo o UNIT_COMBAT mistura os golpes dos
+-- outros, entao vao as linhas do combat log do jogo (COMBAT_LOG_MESSAGE, filtro "My actions"), que
+-- trazem nome e valor certos num texto protegido: da para mostrar, nao da para ler.
+-- NUNCA chamar C_CombatLog.ApplyFilterSettings: de um addon ele quebra o log ate o /reload.
+local vento = {
+  -- ids dos golpes extras (ShamanPower_WindfuryProc 3.0.9.24)
+  ids = {
+    [439440] = "arma", [439441] = "arma", [8233] = "arma", [8236] = "arma", [10484] = "arma", [16361] = "arma", [16363] = "arma",
+    [8516] = "totem", [10608] = "totem", [10610] = "totem",
+    -- encantar a arma e por o totem no chao nao sao golpe
+    [8232] = false, [8235] = false, [10486] = false, [16362] = false, [8512] = false, [10613] = false, [10614] = false,
+  },
+  repete = { arma = 1, totem = 0.05 }, -- o mesmo proc pode ser avisado duas vezes (a arma tem 1,5 s de recarga)
+  extras = { arma = 2, totem = 1 },
+  icone = { arma = 136018, totem = 136114 },
+  nome = { arma = "Windfury", totem = "Windfury Totem", golpe = "Hit" },
+  cor = { arma = { 0.40, 0.78, 1 }, totem = { 0.35, 1, 0.60 }, golpe = { 0.80, 0.80, 0.80 }, magia = { 1, 0.82, 0.30 } },
+  falha = { MISS = true, DODGE = true, PARRY = true, BLOCK = true, ABSORB = true, RESIST = true, EVADE = true, IMMUNE = true, DEFLECT = true },
+  aviso = {},     -- hora do ultimo proc de cada tipo
+  balancos = {},  -- horas dos PLAYER_SWING que ainda nao cairam
+  esperados = {}, -- golpes extras por cair: { tipo, em, ate }
+  textos = {},    -- ultimas linhas do combat log: { em, texto }
+  linhas = {}, proxima = 1, erros = 0,
+}
+
+function vento.anotar(texto)
+  local meu = UIForeverCharDB.windfury
+  local d = meu.diario or {}
+  meu.diario = d
+  d[#d + 1] = string.format("%.2f %s", GetTime(), texto)
+  while #d > 160 do table.remove(d, 1) end
+end
+
+-- arma, totem ou nil; rank que a lista nao tenha entra pelo nome da magia
+function vento.tipoDoProc(id)
+  local tipo = vento.ids[id]
+  if tipo == nil then
+    tipo = false
+    local ok, nome = pcall(nomeDaMagia, id)
+    if ok and not segredo(nome) and type(nome) == "string" then
+      if nome == nomeDaMagia(8232) then tipo = "arma" elseif nome == nomeDaMagia(8512) then tipo = "totem" end
+    end
+    vento.ids[id] = tipo
+  end
+  return tipo or nil
+end
+
+function vento.posicionar()
+  local c, meu, q = cfg.windfury, UIForeverCharDB.windfury, vento.quadro
+  q:ClearAllPoints()
+  q:SetPoint("TOPLEFT", UIParent, "CENTER", meu.x or c.x, meu.y or c.y)
+end
+
+function vento.criar()
+  local c = cfg.windfury
+  local q = CreateFrame("Frame", "UIForeverWindfury", UIParent)
+  vento.quadro = q
+  q:SetSize(260, c.linhas * c.altura)
+  q:SetFrameStrata("HIGH")
+  q:SetMovable(true)
+  q:EnableMouse(false)
+  q:RegisterForDrag("LeftButton")
+  q:SetScript("OnDragStart", function() q:StartMoving() end)
+  q:SetScript("OnDragStop", function()
+    q:StopMovingOrSizing()
+    q:SetUserPlaced(false) -- o lugar e nosso, nao do layout do jogo
+    local x, y = q:GetLeft(), q:GetTop()
+    local cx, cy = UIParent:GetCenter()
+    local meu = UIForeverCharDB.windfury
+    meu.x, meu.y = math.floor(x - cx + 0.5), math.floor(y - cy + 0.5)
+    vento.posicionar()
+  end)
+  q.fundo = q:CreateTexture(nil, "BACKGROUND")
+  q.fundo:SetAllPoints()
+  q.fundo:SetColorTexture(0, 0, 0, 0.45)
+  q.fundo:Hide()
+  vento.posicionar()
+  local fonte = E and E.media and E.media.normFont or STANDARD_TEXT_FONT
+  vento.fonte = fonte
+  for i = 1, c.linhas do
+    local l = CreateFrame("Frame", nil, q)
+    l:SetSize(260, c.altura)
+    l:SetPoint("TOPLEFT", 0, -(i - 1) * c.altura)
+    l.icone = l:CreateTexture(nil, "ARTWORK")
+    l.icone:SetSize(c.altura - 8, c.altura - 8)
+    l.icone:SetPoint("LEFT", 2, 0)
+    l.icone:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    -- larguras fixas: o tamanho de um texto secreto tambem e secreto, nada pode se apoiar nele
+    l.numero = l:CreateFontString(nil, "OVERLAY")
+    l.numero:SetFont(fonte, c.numero, "OUTLINE")
+    l.numero:SetPoint("LEFT", c.altura, 0)
+    l.numero:SetWidth(96)
+    l.numero:SetJustifyH("RIGHT")
+    l.rotulo = l:CreateFontString(nil, "OVERLAY")
+    l.rotulo:SetFont(fonte, c.rotulo, "OUTLINE")
+    l.rotulo:SetPoint("LEFT", c.altura + 104, 0)
+    l.rotulo:SetJustifyH("LEFT")
+    l.frase = l:CreateFontString(nil, "OVERLAY")
+    l.frase:SetFont(fonte, c.frase, "OUTLINE")
+    l.frase:SetPoint("LEFT", 2, 0)
+    l.frase:SetWidth(620)
+    l.frase:SetJustifyH("LEFT")
+    l.frase:SetWordWrap(false)
+    l.anim = l:CreateAnimationGroup()
+    local salto = l.anim:CreateAnimation("Scale")
+    salto:SetOrigin("LEFT", 0, 0)
+    salto:SetScaleFrom(1.5, 1.5)
+    salto:SetScaleTo(1, 1)
+    salto:SetDuration(0.15)
+    local some = l.anim:CreateAnimation("Alpha")
+    some:SetFromAlpha(1)
+    some:SetToAlpha(0)
+    some:SetStartDelay(c.segura)
+    some:SetDuration(0.4)
+    l.anim:SetScript("OnFinished", function() l:Hide() end)
+    l:Hide()
+    vento.linhas[i] = l
+  end
+end
+
+-- a proxima linha livre: enche de cima para baixo e so recomeca quando a coluna esvazia ou acaba
+function vento.linhaNova()
+  local viva = false
+  for _, l in ipairs(vento.linhas) do viva = viva or l:IsShown() end
+  if not viva then vento.proxima = 1 end
+  local l = vento.linhas[vento.proxima]
+  vento.proxima = vento.proxima % #vento.linhas + 1
+  l.anim:Stop()
+  l:Show()
+  l.anim:Play()
+  return l
+end
+
+-- valor pode ser secreto: so passa adiante
+function vento.mostrar(tipo, acao, marca, valor, magia)
+  local c, l = cfg.windfury, vento.linhaNova()
+  local cor = vento.cor[tipo]
+  local critico = acao == "WOUND" and marca == "CRITICAL"
+  l.numero:SetFont(vento.fonte, critico and c.critico or c.numero, "OUTLINE")
+  l.numero:SetTextColor(cor[1], cor[2], cor[3])
+  l.rotulo:SetTextColor(cor[1], cor[2], cor[3])
+  l.icone:SetTexture(vento.icone[tipo] or (magia and magia.icone) or GetInventoryItemTexture("player", 16))
+  if acao ~= "WOUND" or marca == "ABSORB" or marca == "BLOCK" or marca == "RESIST" then
+    local palavra = acao ~= "WOUND" and acao or marca
+    l.numero:SetText(_G[palavra] or palavra)
+  else
+    l.numero:SetFormattedText(critico and "%s!" or "%s", valor)
+  end
+  l.rotulo:SetText((magia and magia.nome) or vento.nome[tipo] or "Hit")
+  l.frase:SetText("")
+end
+
+function vento.mostrarFrase(texto)
+  local l = vento.linhaNova()
+  l.icone:SetTexture(nil)
+  l.numero:SetText("")
+  l.rotulo:SetText("")
+  l.frase:SetText(texto)
+end
+
+function vento.usarFrases()
+  local quando = cfg.windfury.frases
+  if quando == "nunca" or not (C_CombatLog and C_CombatLog.SetFilteredEventsEnabled) then return false end
+  if quando ~= "sempre" and not IsInGroup() then return false end
+  -- so com o filtro "My actions" (o primeiro) as linhas sao so do dono
+  local filtros = _G.Blizzard_CombatLog_Filters
+  return type(filtros) == "table" and filtros.currentFilter == 1
+end
+
+-- O jogo para de escrever as linhas quando a aba Combat Log se fecha; liga-las de novo e permitido.
+function vento.ligarFrases()
+  if not vento.usarFrases() or C_CombatLog.AreFilteredEventsEnabled() then return end
+  C_CombatLog.SetFilteredEventsEnabled(true)
+  vento.liguei = true
+end
+
+function vento.desligarFrases()
+  if not vento.liguei then return end
+  vento.liguei = false
+  if not (_G.ChatFrame2 and _G.ChatFrame2:IsShown()) then C_CombatLog.SetFilteredEventsEnabled(false) end
+end
+
+function vento.limpar(agora)
+  while vento.balancos[1] and agora - vento.balancos[1] > 1.6 do table.remove(vento.balancos, 1) end
+  while vento.esperados[1] and agora > vento.esperados[1].ate do table.remove(vento.esperados, 1) end
+end
+
+-- abre a rajada: os extras que vao cair e, se ja caiu, o golpe que deu o proc
+function vento.abrir(tipo, em)
+  vento.limpar(GetTime())
+  local g = vento.meuGolpe
+  if g and not g.mostrado and em - g.em <= (#vento.balancos == 0 and 0.25 or 0.05) then
+    g.mostrado = true
+    vento.mostrar(g.tipo, g.acao, g.marca, g.valor, g.magia)
+  end
+  for _ = 1, vento.extras[tipo] do
+    vento.esperados[#vento.esperados + 1] = { tipo = tipo, em = em, ate = em + 1.6 }
+  end
+end
+
+function vento.proc(tipo)
+  local agora = GetTime()
+  if vento.aviso[tipo] and agora - vento.aviso[tipo] < vento.repete[tipo] then return end
+  vento.aviso[tipo] = agora
+  vento.anotar("PROC " .. tipo)
+  if not vento.usarFrases() then vento.abrir(tipo, agora); return end
+  -- em grupo: espera as linhas deste instante; se nao vierem, vai pelos numeros
+  depois(0.06, function()
+    local n, vistas = 0, 0
+    for _, t in ipairs(vento.textos) do
+      if t.em >= agora - 0.1 and t.em <= agora + 0.06 then
+        n = n + 1
+        if t.visto then vistas = vistas + 1 else t.visto = true; vento.mostrarFrase(t.texto) end
+      end
+    end
+    vento.anotar("LINHAS " .. n .. " (" .. vistas .. " ja na tela)")
+    if n == 0 then vento.abrir(tipo, agora) end
+  end)
+end
+
+-- um golpe fisico caiu no alvo: de quem e, pela ordem
+function vento.caiu(acao, marca, valor, escola)
+  if segredo(acao) or segredo(marca) or segredo(escola) or escola ~= 1 then return end
+  if acao ~= "WOUND" and not vento.falha[acao] then return end
+  local agora = GetTime()
+  vento.limpar(agora)
+  local magia, esperado, balanco = vento.magia, vento.esperados[1], vento.balancos[1]
+  local tipo
+  if magia and magia.em == agora and not magia.usada then -- Stormstrike bate no quadro em que sai
+    magia.usada, tipo = true, "magia"
+  elseif balanco and not (esperado and balanco > esperado.em) then
+    table.remove(vento.balancos, 1)
+    tipo = "golpe"
+  elseif esperado then
+    table.remove(vento.esperados, 1)
+    tipo = esperado.tipo
+  end
+  vento.anotar("GOLPE " .. acao .. " " .. marca .. " " .. (tipo or "solto"))
+  if not tipo then return end
+  for _, e in ipairs(vento.esperados) do e.ate = math.max(e.ate, agora + 1.1) end
+  if tipo ~= "magia" and esperado then -- a rajada esta aberta: o golpe que a deu ou um extra dela
+    vento.mostrar(tipo, acao, marca, valor)
+  else -- guardado: o proc dele pode vir logo atras
+    vento.meuGolpe = { em = agora, tipo = tipo, acao = acao, marca = marca, valor = valor, magia = tipo == "magia" and magia or nil }
+  end
+end
+
+function vento.evento(evento, ...)
+  if evento == "SPELL_UPDATE_COOLDOWN" then
+    local id = ...
+    if not numeroLegivel(id) then return end
+    local tipo = vento.tipoDoProc(id)
+    if tipo then vento.proc(tipo) end
+  elseif evento == "UNIT_COMBAT" then
+    local _, acao, marca, valor, escola = ...
+    vento.caiu(acao, marca, valor, escola)
+  elseif evento == "PLAYER_SWING" then
+    local _, mao = ...
+    if not numeroLegivel(mao) or mao > 1 then return end
+    vento.balancos[#vento.balancos + 1] = GetTime()
+    vento.anotar("BALANCO " .. mao)
+    vento.ligarFrases()
+  elseif evento == "UNIT_SPELLCAST_SUCCEEDED" then
+    local _, _, id = ...
+    if not numeroLegivel(id) then return end
+    local ok, nome = pcall(nomeDaMagia, id)
+    if not ok or segredo(nome) then nome = nil end
+    local icone = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)
+    vento.magia = { em = GetTime(), nome = nome, icone = icone }
+    vento.anotar("MAGIA " .. id)
+  elseif evento == "COMBAT_LOG_MESSAGE" then
+    local texto, _, _, _, ordem = ...
+    if not segredo(ordem) and ordem == Enum.CombatLogMessageOrder.Oldest then return end -- historia repetida ao abrir a aba
+    vento.textos[#vento.textos + 1] = { em = GetTime(), texto = texto }
+    if #vento.textos > 12 then table.remove(vento.textos, 1) end
+  elseif evento == "PLAYER_TARGET_CHANGED" then
+    vento.balancos, vento.esperados, vento.meuGolpe = {}, {}, nil
+  elseif evento == "PLAYER_REGEN_DISABLED" then
+    vento.ligarFrases()
+  elseif evento == "PLAYER_REGEN_ENABLED" then
+    vento.desligarFrases()
+  end
+end
+
+vento.eventos = { "SPELL_UPDATE_COOLDOWN", "PLAYER_SWING", "COMBAT_LOG_MESSAGE", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }
+
+function vento.ligar(sim)
+  UIForeverCharDB.windfury.desligado = not sim or nil
+  local o = vento.ouvinte
+  o:UnregisterAllEvents()
+  if not sim then vento.desligarFrases(); return end
+  for _, e in ipairs(vento.eventos) do o:RegisterEvent(e) end
+  o:RegisterUnitEvent("UNIT_COMBAT", "target")
+  o:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+end
+
+function vento.preparar()
+  local c = cfg.windfury
+  local _, classe = UnitClass("player")
+  if vento.quadro or not (c and c.ligado) or classe ~= "SHAMAN" then return end
+  UIForeverCharDB.windfury = UIForeverCharDB.windfury or {}
+  vento.criar()
+  vento.ouvinte = CreateFrame("Frame")
+  vento.ouvinte:SetScript("OnEvent", function(_, evento, ...)
+    local ok, erro = pcall(vento.evento, evento, ...)
+    if ok then return end
+    vento.erros = vento.erros + 1
+    registrar("windfury: erro em " .. evento .. ": " .. tostring(erro))
+    if vento.erros >= 3 then vento.ouvinte:UnregisterAllEvents() end
+  end)
+  vento.ligar(not UIForeverCharDB.windfury.desligado)
+  vento.anotar("INICIO " .. date("%Y-%m-%d %H:%M"))
+end
+
+-- /uif wf: mostra um exemplo e deixa arrastar a coluna; /uif wf off e /uif wf on
+function UIForever_Windfury(opcao)
+  if not vento.quadro then msg("the Windfury column is only for the Shaman"); return end
+  if opcao == "off" or opcao == "on" then
+    vento.ligar(opcao == "on")
+    msg("Windfury column " .. opcao)
+    return
+  end
+  local q = vento.quadro
+  local abrir = not q.fundo:IsShown()
+  q.fundo:SetShown(abrir)
+  q:EnableMouse(abrir)
+  if not abrir then return end
+  vento.mostrar("golpe", "WOUND", "", 145)
+  vento.mostrar("arma", "WOUND", "", 213)
+  vento.mostrar("arma", "WOUND", "CRITICAL", 467)
+  vento.mostrar("totem", "WOUND", "", 188)
+  msg("drag the dark box where you want the Windfury numbers, then /uif wf again to lock it")
+end
+
+---------------------------------------------------------------------------
 -- Eventos
 ---------------------------------------------------------------------------
 
@@ -2353,6 +2867,8 @@ f:SetScript("OnEvent", function(_, evento, arg1)
       if not okM then registrar("erro no medidor: " .. tostring(erroM)) end
       local okA, erroA = pcall(prepararBarrasAtaque)
       if not okA then registrar("erro nas barras de ataque: " .. tostring(erroA)) end
+      local okV, erroV = pcall(vento.preparar)
+      if not okV then registrar("erro na coluna do Windfury: " .. tostring(erroV)) end
       if (UIForeverCharDB.resumo or 0) > 0 then
         msg("layout do ElvUI aplicado (" .. UIForeverCharDB.resumo .. " ajustes).")
         UIForeverCharDB.resumo = 0
@@ -2385,6 +2901,8 @@ f:SetScript("OnEvent", function(_, evento, arg1)
 
   elseif evento == "PLAYER_LOGOUT" then
     if hud.ligada then pcall(mostrarHUD, "saida") end
+    local okTec, erroTec = pcall(anotarTeclasDono)
+    if not okTec then registrar("erro ao anotar as teclas: " .. tostring(erroTec)) end
     local okRet, erroRet = pcall(gravarRetrato)
     if not okRet then registrar("erro no retrato: " .. tostring(erroRet)) end
     local okM, erroM = pcall(gravarMedidor)

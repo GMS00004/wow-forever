@@ -2,7 +2,7 @@
 ## Title: UIForever
 ## Notes: Layout do ElvUI, teclas, barras por classe, barra de experiencia da Blizzard com a XP das quests, minimapa grande (Shift+M) e esconder a HUD (Ctrl+H), definidos pelo modder.
 ## Author: Guilherme
-## Version: 0.16.0
+## Version: 0.19.0
 ## Dependencies: ElvUI
 ## SavedVariables: UIForeverDB
 ## SavedVariablesPerCharacter: UIForeverCharDB

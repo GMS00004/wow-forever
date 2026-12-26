@@ -3,6 +3,7 @@
 
 BINDING_HEADER_UIFOREVER = "UIForever"
 BINDING_NAME_UIFOREVER_MINIMAPA = "Minimapa grande (liga e desliga)"
+BINDING_NAME_UIFOREVER_CONVITE = "Group Finder: refresh the list / invite"
 
 UIForeverConfig = {}
 
@@ -342,7 +343,8 @@ UIForeverConfig.chatAlturaMax = 700
 -- 2. Minimapa grande: Shift+M multiplica a escala; outro Shift+M volta.
 UIForeverConfig.minimapaEscala = 2.2
 
--- 3. Teclas (valem para todos os personagens). Esquema escolhido pelo dono em
+-- 3. Teclas (valem para todos os personagens). Desde a 0.17.0 e so o ponto de partida: o que o
+-- dono troca no jogo (/kb) fica em UIForeverCharDB.teclasDono e vence esta lista. Esquema escolhido pelo dono em
 -- 2026-11-05: A/D andam de lado, habilidades em volta do WASD, Shift dobra a
 -- barra, laterais do mouse (Logitech G703) na barra do rodape.
 -- Barra 1 do ElvUI = ACTIONBUTTON, barra 3 = MULTIACTIONBAR3BUTTON,
@@ -418,8 +420,13 @@ UIForeverConfig.teclasClasse = {
     { "CTRL-5", "MULTIACTIONBAR2BUTTON5" }, { "CTRL-6", "MULTIACTIONBAR2BUTTON6" },
     { "CTRL-Q", "MULTIACTIONBAR2BUTTON7" }, { "CTRL-E", "MULTIACTIONBAR2BUTTON8" },
     { "CTRL-R", "MULTIACTIONBAR2BUTTON9" }, { "CTRL-F", "MULTIACTIONBAR2BUTTON10" },
-    { "CTRL-T", "MULTIACTIONBAR2BUTTON11" }, { "CTRL-G", "MULTIACTIONBAR2BUTTON12" },
+    { "CTRL-T", "MULTIACTIONBAR2BUTTON11" },
+    -- pings (dono, 2026-12-25): a tecla de fabrica da roda e a G, que aqui e da barra 1
+    { "CTRL-G", "TOGGLEPINGLISTENER" },
     { "CTRL-SHIFT-R", "REPLY" },
+    -- lateral do mouse no lugar do Ctrl+G no botao 12 (dono, 2026-12-25); o botao 8 do rodape, da
+    -- Rage of the Farseer no 40, fica no clique
+    { "BUTTON4", "MULTIACTIONBAR2BUTTON12" },
   },
 }
 
@@ -729,11 +736,14 @@ UIForeverConfig.retrato = true
 -- spammado"). Botao ao lado do "Group Invite" da janela de LFG da Blizzard: cada clique
 -- convida o proximo jogador sozinho da lista que sirva. No Auto (0.15.0, padrao), serve quem
 -- cobre o que falta no grupo, dentro do papel e do nivel marcados no painel do Forever Guide;
--- o clique direito fixa um papel ou uma classe ate o proximo login. som: toca o aviso de
+-- o clique direito fixa um papel ou uma classe ate o proximo login. Sem ninguem que sirva, o
+-- clique refaz a busca (0.18.0), com entreBuscas segundos entre uma e outra. som: toca o aviso de
 -- ready check quando aparece o primeiro que serve. repetirDepois: segundos ate o mesmo jogador
--- poder ser convidado de novo. largura: do botao, em unidades da UI.
+-- poder ser convidado de novo (300 desde a 0.18.0: com um clique atras do outro, 60 insistiria
+-- com quem ja recusou). largura: do botao, em unidades da UI.
+-- Tecla: "Group Finder: refresh the list / invite", na secao UIForever do menu de teclas do jogo.
 -- Desligar: ligado = false e /reload.
-UIForeverConfig.convite = { ligado = true, som = true, repetirDepois = 60, largura = 180 }
+UIForeverConfig.convite = { ligado = true, som = true, repetirDepois = 300, entreBuscas = 5, largura = 180 }
 
 -- 13. Medidor de dano nativo em duas janelas (0.13.0, dono, 2026-12-13: "configurar duas barras
 -- da Blizzard de DPS, uma do lado da outra, no lugar do Skada; uma com o DPS da luta e a outra
@@ -780,4 +790,23 @@ UIForeverConfig.barrasAtaque = {
   somarLatencia = true,
   latenciaMax = 0.3,
   esconderYaHT = true,
+}
+
+-- 20. Windfury em coluna propria, so no xama (0.19.0, dono, 2026-12-25: "os tres batem na mesma
+-- hora, os numeros sao meio que consumidos (...) e nem consigo ver a proveniencia disso").
+-- UIForever.lua, secao 20. A cada proc, o golpe que o deu e os golpes extras aparecem um embaixo do
+-- outro, parados, com a origem: Hit ou a magia, Windfury (a arma), Windfury Totem. Os numeros da
+-- Blizzard em cima do bicho continuam como sao.
+-- x, y: canto de cima da coluna, a partir do centro da tela (no jogo: /uif wf e arrastar).
+-- segura: segundos de cada linha na tela; linhas: quantas cabem; altura: de cada uma;
+-- numero, critico, rotulo, frase: tamanhos de letra.
+-- frases: quando usar as linhas do combat log no lugar dos numeros grandes. "grupo" (padrao): so em
+-- grupo, porque ali o jogo nao diz de quem e cada numero no alvo; "sempre" ou "nunca".
+-- Desligar: ligado = false e /reload, ou /uif wf off.
+UIForeverConfig.windfury = {
+  ligado = true,
+  x = 210, y = 150,
+  segura = 3, linhas = 8, altura = 34,
+  numero = 24, critico = 34, rotulo = 14, frase = 16,
+  frases = "grupo",
 }

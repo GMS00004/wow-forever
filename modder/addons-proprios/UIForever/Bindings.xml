@@ -2,4 +2,7 @@
 	<Binding name="UIFOREVER_MINIMAPA" header="UIFOREVER" category="ADDONS">
 		UIForever_AlternarMinimapa()
 	</Binding>
+	<Binding name="UIFOREVER_CONVITE" category="ADDONS">
+		UIForever_Convite()
+	</Binding>
 </Bindings>
